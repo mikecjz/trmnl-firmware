@@ -171,6 +171,11 @@ bool x4c_refresh_keys_take_owed(X4cKeyPress *press, uint8_t *attempt) {
   return owed;
 }
 
+bool x4c_refresh_keys_peek_owed(uint8_t *attempt) {
+  if (s_owed && attempt) *attempt = s_owed_attempt;
+  return s_owed;
+}
+
 void x4c_refresh_keys_check_before_draw(void) {
   X4cKeyPress press = {0, 0, false};
   if (!x4c_refresh_keys_take_press(&press)) return;

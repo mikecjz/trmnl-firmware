@@ -49,6 +49,8 @@ bool x4c_refresh_keys_take_deferred(X4cKeyPress *press = nullptr, uint8_t *attem
 void x4c_refresh_keys_owe(const X4cKeyPress &press, uint8_t attempt = 0);
 void x4c_refresh_keys_settle(void);
 bool x4c_refresh_keys_take_owed(X4cKeyPress *press, uint8_t *attempt);
+// Reads the owed press without taking it (for logging): true if one is owed.
+bool x4c_refresh_keys_peek_owed(uint8_t *attempt);
 
 // Takes a press made after the download and before the image is drawn: that
 // draw becomes the full flash for it, so the press needs no fetch of its own.
