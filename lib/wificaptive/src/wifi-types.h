@@ -39,6 +39,15 @@ struct WifiEventData {
   wifi_err_reason_t disconnectReason = wifi_err_reason_t::WIFI_REASON_UNSPECIFIED;
 };
 
+// Why the last connection attempt failed, for the failure log: the disconnect reason the
+// Wi-Fi driver reported (or a timeout), and the saved network's signal as seen by the scan.
+struct WifiConnectFailure {
+  bool timedOut = false;
+  wifi_err_reason_t disconnectReason = wifi_err_reason_t::WIFI_REASON_UNSPECIFIED;
+  bool apSeen = false; // the network was in the last scan; apRssi is its strongest AP
+  int32_t apRssi = 0;
+};
+
 struct WifiConnectionResult {
   wl_status_t status;
   WifiEventData eventData;

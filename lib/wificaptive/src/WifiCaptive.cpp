@@ -434,6 +434,10 @@ wl_status_t WifiCaptive::connect(const WifiCredentials credentials) {
 
     auto result = initiateConnectionAndWaitForOutcome(credentials);
     connRes = result.status;
+    if (connRes != WL_CONNECTED) {
+      _lastFailure.timedOut = !result.eventData.disconnected;
+      _lastFailure.disconnectReason = result.eventData.disconnectReason;
+    }
   }
 
   return connRes;
@@ -836,6 +840,7 @@ std::vector<WifiNetwork> WifiCaptive::combineNetworks(std::vector<WifiNetwork> &
 bool WifiCaptive::autoConnect() {
   Log_info("Trying to autoconnect to wifi...");
   readWifiCredentials();
+  _lastFailure = WifiConnectFailure();
 
   int last_used_index = readLastUsedWifiIndex();
 
@@ -852,6 +857,11 @@ bool WifiCaptive::autoConnect() {
 
   Log_info("Last used network unavailable, scanning for known networks...");
   std::vector<WifiNetwork> scanResults = getScannedUniqueNetworks(true);
+  for (const auto &network : scanResults) {
+    if (network.ssid != _savedWifis[last_used_index].ssid) continue;
+    if (!_lastFailure.apSeen || network.rssi > _lastFailure.apRssi) _lastFailure.apRssi = network.rssi;
+    _lastFailure.apSeen = true;
+  }
   std::vector<WifiCredentials> sortedNetworks = matchNetworks(scanResults, _savedWifis);
   if (sortedNetworks.size() == 0) {
     Log_info("No matched networks found in scan, trying all saved networks...");

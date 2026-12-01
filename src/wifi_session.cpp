@@ -2,6 +2,7 @@
 #include <ArduinoLog.h>
 #include <WiFi.h>
 #include <WifiCaptive.h>
+#include <api-client/header.h>
 #include <bl.h>
 #include <config.h>
 #include <globals.h>
@@ -12,6 +13,10 @@
 #include <wifi-helpers.h>
 #include <wifi_network.h>
 #include <wifi_session.h>
+
+#ifdef BOARD_XTEINK_X4_CLASSIC
+#include <x4c_refresh_keys.h>
+#endif
 
 #ifdef BOARD_TRMNL_X
 #include <modem.h>
@@ -123,7 +128,29 @@ void wifiSessionConnect(bool should_show_error_now) {
         showMessageWithLogo(WIFI_FAILED);
       }
 
-      Log_fatal_submit("Connection failed! WL Status: %d", WiFi.status());
+      // Why the join failed (driver disconnect reason or timeout), the network's signal from the scan,
+      // how this boot started (reset reason, raw wake cause), and where the Wi-Fi retry ladder stands.
+      // WiFi.RSSI() in the log stamp reads 0 while disconnected, and sleep_duration stays 0 without NTP.
+      const WifiConnectFailure failure = WifiCaptivePortal.getLastConnectFailure();
+      const char *reason = failure.timedOut ? "timeout" : WiFi.disconnectReasonName(failure.disconnectReason);
+      const String apRssi = failure.apSeen ? String(failure.apRssi) : String("not seen");
+      String boardDetails = "";
+#ifdef BOARD_XTEINK_X4_CLASSIC
+      // Which keys woke this boot (EXT1) and whether it owes a manual refresh: one owed at attempt 0
+      // re-wakes in 100 ms after this failure (arm_x4c_wake_keys()), one at attempt 1 is dropped.
+      uint8_t owedAttempt = 0;
+      const bool owed = x4c_refresh_keys_peek_owed(&owedAttempt);
+      char x4cDetails[64];
+      snprintf(x4cDetails, sizeof(x4cDetails), ", ext1 keys: 0x%03x, owed refresh: %s",
+               wakeup_reason == ESP_SLEEP_WAKEUP_EXT1 ? (unsigned)esp_sleep_get_ext1_wakeup_status() : 0u,
+               owed ? (owedAttempt == 0 ? "attempt 0" : "attempt 1+") : "none");
+      boardDetails = x4cDetails;
+#endif
+      Log_fatal_submit("Connection failed! WL Status: %d, reason: %s, AP RSSI: %s, reset: %s, wake cause: %d, "
+                       "wifi retry: %d, awake: %lu ms, battery: %.2fV%s",
+                       WiFi.status(), reason, apRssi.c_str(), resetReasonName(esp_reset_reason()).c_str(),
+                       (int)wakeup_reason, preferences.getInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT, 1),
+                       (unsigned long)millis(), battery_voltage, boardDetails.c_str());
 
       wifiErrorDeepSleep();
     }
