@@ -2,6 +2,7 @@
 #include <ArduinoLog.h>
 #include <WiFi.h>
 #include <WifiCaptive.h>
+#include <api-client/header.h>
 #include <bl.h>
 #include <config.h>
 #include <globals.h>
@@ -123,7 +124,17 @@ void wifiSessionConnect(bool should_show_error_now) {
         showMessageWithLogo(WIFI_FAILED);
       }
 
-      Log_fatal_submit("Connection failed! WL Status: %d", WiFi.status());
+      // Why the join failed (driver disconnect reason or timeout), the network's signal from the scan,
+      // how this boot started (reset reason, raw wake cause), and where the Wi-Fi retry ladder stands.
+      // WiFi.RSSI() in the log stamp reads 0 while disconnected, and sleep_duration stays 0 without NTP.
+      const WifiConnectFailure failure = WifiCaptivePortal.getLastConnectFailure();
+      const char *reason = failure.timedOut ? "timeout" : WiFi.disconnectReasonName(failure.disconnectReason);
+      const String apRssi = failure.apSeen ? String(failure.apRssi) : String("not seen");
+      Log_fatal_submit("Connection failed! WL Status: %d, reason: %s, AP RSSI: %s, reset: %s, wake cause: %d, "
+                       "wifi retry: %d, awake: %lu ms, battery: %.2fV",
+                       WiFi.status(), reason, apRssi.c_str(), resetReasonName(esp_reset_reason()).c_str(),
+                       (int)wakeup_reason, preferences.getInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT, 1),
+                       (unsigned long)millis(), battery_voltage);
 
       wifiErrorDeepSleep();
     }
