@@ -79,6 +79,7 @@ private:
 
   WifiCredentials _savedWifis[WIFI_MAX_SAVED_CREDS];
   int _lastIndex = 0;
+  WifiConnectFailure _lastFailure;
 
   std::vector<ExternalNetwork> _networks;
 
@@ -105,6 +106,10 @@ private:
 
 public:
   wl_status_t connect(const WifiCredentials credentials);
+
+  /// @brief Details of the last failed connection attempt (disconnect reason or timeout, and the
+  ///        signal of the network it tried, if the scan saw it). Meaningful after autoConnect() fails.
+  WifiConnectFailure getLastConnectFailure() const { return _lastFailure; }
 
   /// @brief Starts WiFi configuration portal.
   /// @return True if successfully connected to provided SSID, false otherwise.

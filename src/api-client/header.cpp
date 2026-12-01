@@ -17,7 +17,7 @@
     return #reason;
 
 // Only the reasons every supported ESP-IDF version defines; a newer one is sent as its number.
-static String resetReasonName(esp_reset_reason_t reason) {
+String resetReasonName(esp_reset_reason_t reason) {
   switch (reason) {
     RESET_REASON_CASE(ESP_RST_UNKNOWN)
     RESET_REASON_CASE(ESP_RST_POWERON)
