@@ -95,6 +95,17 @@ static void enterSleep(bool keep_timer) {
   Log.info("%s [%d]: total awake time - %d ms\r\n", __FILE__, __LINE__, iPrevWakeTime);
   Log.info("%s [%d]: time to sleep - %d\r\n", __FILE__, __LINE__, time_to_sleep);
   if (!keep_timer) preferences.putUInt(PREFERENCES_LAST_SLEEP_TIME, systemClock().getTime());
+#if defined(BOARD_XTEINK_X4) || defined(BOARD_XTEINK_X3)
+  // Diagnostic (TRMN-65): the GPIO wake below fires on a low level, with the internal pull-up off.
+  // If the button line already reads low here, deep sleep ends at once. Stored (not submitted), and
+  // only when low, so the next connected wake reports it without an NVS write on every sleep.
+  pinMode(pDevice->interrupt_pin, INPUT);
+  delay(2);
+  if (digitalRead(pDevice->interrupt_pin) == LOW) {
+    Log_warn("Wake pin GPIO%d reads low before sleep (pull-up off): deep sleep will end at once, armed %u s",
+             pDevice->interrupt_pin, (unsigned)time_to_sleep);
+  }
+#endif
   preferences.end();
   esp_sleep_enable_timer_wakeup(sleep_us);
   // Configure GPIO pin for wakeup
