@@ -142,6 +142,19 @@ TapRecord tapManualRecord(uint32_t press_rtc_ms, TapSource source, uint16_t requ
   return r;
 }
 
+TapRecord tapHoldRecord(uint32_t down_rtc_ms, uint8_t action, bool asleep, bool wifi_saved, uint32_t held_ms,
+                        uint16_t low_samples) {
+  TapRecord r = {};
+  r.kind = (uint8_t)TapRecordKind::Hold;
+  r.a = action;
+  r.b = low_samples;
+  r.t_ms = down_rtc_ms;
+  r.v[0] = held_ms;
+  r.v[1] = asleep ? 1 : 0;
+  r.v[2] = wifi_saved ? 1 : 0;
+  return r;
+}
+
 TapRecord tapDrawFailRecord(uint32_t rtc_ms, TapDrawFail reason, uint32_t ms_since_wake, uint32_t free_internal,
                             uint32_t largest_internal_block) {
   TapRecord r = {};
@@ -204,6 +217,12 @@ int tapTraceFormat(char *out, size_t size, uint32_t seq, const TapRecord &r) {
     return snprintf(out, size, "tap #%lu draw-fail @%lums reason=%s wake+%lums free_internal=%lu largest_block=%lu",
                     (unsigned long)seq, (unsigned long)r.t_ms, drawFailName(r.a), (unsigned long)r.v[0],
                     (unsigned long)r.v[1], (unsigned long)r.v[2]);
+  case TapRecordKind::Hold: {
+    static const char *const actions[] = {"none", "refresh", "setup", "wipe"};
+    return snprintf(out, size, "tap #%lu power @%lums held=%lums action=%s from=%s wifi_saved=%u low_samples=%u",
+                    (unsigned long)seq, (unsigned long)r.t_ms, (unsigned long)r.v[0], r.a < 4 ? actions[r.a] : "?",
+                    r.v[1] ? "asleep" : "awake", (unsigned)r.v[2], (unsigned)r.b);
+  }
   default:
     return snprintf(out, size, "tap #%lu ?", (unsigned long)seq);
   }

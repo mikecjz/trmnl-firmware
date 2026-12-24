@@ -97,7 +97,7 @@ device or OS level to reuse.
 | Power, tap | 3 | Wakes the unit: logo, fetch, redraw. Only read on a wake by this key |
 | Power, double-press | 3 | Runs the server's special function. Only read on a wake by this key |
 | Power, hold 1–5 s | 3 | **Manual refresh**, the same as the bottom keys; acts on release, asleep or awake |
-| Power, hold 5–15 s | 3 | Clears the saved Wi-Fi networks and opens the setup page. The server URL, API key and pairing stay; acts on release, asleep or awake |
+| Power, hold 5–15 s | 3 | Opens the setup page. Saved Wi-Fi networks, the server URL and pairing are all kept; acts on release, asleep or awake |
 | Power, hold 15 s | 3 | Wipes all settings and opens the setup page; acts at 15 s with the key still down, asleep or awake |
 | Side up / side down | 0 / 7 | Wired and active low; not used by the dashboard |
 
@@ -191,9 +191,9 @@ key either. At a short refresh interval that is a large part of every cycle.
 Diagnosing a dead power key over USB: the `X4C: sleep: keys …` line ends with
 `p3_low=N`, the number of samples in that wake with GPIO3 low. Hold Power while the
 unit is awake: `p3_low=0` means the press does not reach GPIO3 (wiring or pin map),
-above 0 means it does. A Power wake shows as `X4C: wake: reason=3 mask=0x008`. The tap
-trace below is no proof of missing Power wakes: its `cycle` record is written at sleep
-entry, so a wake that ends in a restart leaves none.
+above 0 means it does. The tap trace below keeps the same evidence for later: every wake
+in which GPIO3 read low leaves a `power` line. A wake that ends in a restart leaves no
+`cycle` line, but the boot after it records the hold.
 
 ## Refresh-key tap trace (diagnostics)
 
@@ -217,6 +217,7 @@ counting through deep sleep. "+N" values are ms since the wake's app start
 | `cycle` (one per wake, at sleep entry) | `wake@` RTC ms of the wake; `reason` (3 = ext1 key, 4 = timer, 0 = reset); `ext1` wake mask; `wifi` / `fetch` / `dl` / `draw` / `sleep` phase times (`-` = not reached); `armed` sleep; `epoch` wall clock at sleep entry (convert any RTC time with `epoch - (sleep_rtc - t) / 1000`); `low_samples` key samples that read low; `task_presses` debounced presses; flags `deferred-in`, `deferred-out`, `manual`, `flashed`, `fast-rejoin`, `lease` |
 | `press` | `@` RTC ms of the press; `src` = `task` (awake sampler), `boot-grace` (tapped before sampling started), `sleep-snapshot` (last check before sleep), `key-wake` (ext1, time = wake), `deferred-wake` (the 100 ms re-wake; time = the original press), `retry` (a failed manual fetch tried again); `phase` = `before-fetch`, `before-draw`, `after-fetch`, `sleep-entry`, `wake`; `keys` GPIO mask |
 | `manual` | what the press led to: `press->fetch` and `press->flash` delays (`never` = no flash for it), `result` (3 = success), `second-fetch` when it needed a fetch of its own |
+| `power` | the last Power press of a wake: `@` RTC ms when the key went down, `held`, `action` (`none` = a tap, `refresh`, `setup`, `wipe`), `from` (`asleep` = this press woke the unit), `wifi_saved`, `low_samples` (0 for `setup` and `wipe`, which are written by the boot after the restart) |
 
 A tap that has no `press` line at its wall-clock time was missed. The `cycle`
 line around that time tells whether the device was asleep, booting before the

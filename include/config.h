@@ -83,7 +83,7 @@
 // Holding Power works in any state of the device, asleep or awake
 // (src/x4c_power_key.cpp, using the BUTTON_*_TIME thresholds below):
 //   1-5 s    fetch and full refresh, the same as the bottom keys
-//   5-15 s   clear the saved Wi-Fi (server settings stay), open the setup page
+//   5-15 s   open the setup page; saved Wi-Fi and server settings are kept
 //   15 s     wipe all settings, open the setup page
 // A Power tap and double-press are read only on a wake by that key.
 #define X4C_REFRESH_KEY_MASK                                                                                           \

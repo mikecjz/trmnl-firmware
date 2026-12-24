@@ -11,6 +11,7 @@
 #include <esp_timer.h>
 #include <globals.h>
 #include <misc/clock.h>
+#include <x4c_power_key.h>
 #include <x4c_refresh_keys.h>
 
 namespace {
@@ -131,6 +132,11 @@ void x4c_tap_trace_draw_failed(TapDrawFail reason) {
                          (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
 }
 
+void x4c_tap_trace_hold(uint8_t action, bool asleep, bool wifi_saved, uint32_t down_rtc_ms, uint32_t held_ms,
+                        uint16_t low_samples) {
+  push(tapHoldRecord(down_rtc_ms, action, asleep, wifi_saved, held_ms, low_samples));
+}
+
 void x4c_tap_trace_wifi_path(bool fast_rejoin, bool lease) {
   if (fast_rejoin) s_flags |= TAP_CYCLE_FAST_REJOIN;
   if (lease) s_flags |= TAP_CYCLE_LEASE;
@@ -139,6 +145,7 @@ void x4c_tap_trace_wifi_path(bool fast_rejoin, bool lease) {
 void x4c_tap_trace_sleep(uint32_t armed_sleep_ms, bool deferred_out) {
   close_pending(s_pending.flash_rtc_ms); // flashed but no result yet, or never flashed (0)
   if (deferred_out) s_flags |= TAP_CYCLE_DEFERRED_OUT;
+  x4c_power_key_trace_sleep();
   const uint32_t epoch = (uint32_t)systemClock().getTime();
   push(tapCycleRecord(s_wake_rtc_ms, (uint16_t)wakeup_reason, s_ext1_mask, s_flags, s_wifi_up_ms, s_fetch_start_ms,
                       s_download_ms, s_draw_ms, since_wake_ms(), armed_sleep_ms, epoch,

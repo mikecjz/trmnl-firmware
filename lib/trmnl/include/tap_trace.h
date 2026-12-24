@@ -30,6 +30,8 @@ enum class TapRecordKind : uint8_t {
   Manual = 3,
   /// A draw that never reached the panel, with why and the internal heap then.
   DrawFail = 4,
+  /// A Power key press and what its length asked for.
+  Hold = 5,
 };
 
 /// Why a draw failed (TapRecord::a for DrawFail records).
@@ -140,5 +142,9 @@ TapRecord tapPressRecord(uint32_t press_rtc_ms, TapSource source, TapPhase phase
 /// done; UINT32_MAX when it did not happen.
 TapRecord tapManualRecord(uint32_t press_rtc_ms, TapSource source, uint16_t request_result, uint32_t fetch_delay_ms,
                           uint32_t flash_delay_ms, bool second_fetch);
+/// `action`: KeyHoldAction. `asleep`: the press woke the device. `low_samples`:
+/// samples that read the key low in that wake, 0 when not known.
+TapRecord tapHoldRecord(uint32_t down_rtc_ms, uint8_t action, bool asleep, bool wifi_saved, uint32_t held_ms,
+                        uint16_t low_samples);
 TapRecord tapDrawFailRecord(uint32_t rtc_ms, TapDrawFail reason, uint32_t ms_since_wake, uint32_t free_internal,
                             uint32_t largest_internal_block);

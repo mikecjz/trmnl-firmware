@@ -34,8 +34,8 @@ void test_hold_ranges_act_on_release() {
   TEST_ASSERT_EQUAL(KeyHoldAction::None, holdFor(1000));
   TEST_ASSERT_EQUAL(KeyHoldAction::Refresh, holdFor(1100));
   TEST_ASSERT_EQUAL(KeyHoldAction::Refresh, holdFor(4900));
-  TEST_ASSERT_EQUAL(KeyHoldAction::ClearWifi, holdFor(5100));
-  TEST_ASSERT_EQUAL(KeyHoldAction::ClearWifi, holdFor(14900));
+  TEST_ASSERT_EQUAL(KeyHoldAction::OpenSetup, holdFor(5100));
+  TEST_ASSERT_EQUAL(KeyHoldAction::OpenSetup, holdFor(14900));
 }
 
 void test_wipe_fires_while_held_and_only_once() {
@@ -62,7 +62,7 @@ void test_bounce_does_not_split_a_hold() {
   feed(hold, true, 3000);
   feed(hold, false, 30);
   feed(hold, true, 3000);
-  TEST_ASSERT_EQUAL(KeyHoldAction::ClearWifi, feed(hold, false, 200));
+  TEST_ASSERT_EQUAL(KeyHoldAction::OpenSetup, feed(hold, false, 200));
 }
 
 void test_key_down_at_start_counts_from_the_given_time() {
@@ -70,7 +70,7 @@ void test_key_down_at_start_counts_from_the_given_time() {
   KeyHold hold;
   keyHoldInit(hold, true, now_ms, now_ms - 4000, false);
   feed(hold, true, 1500);
-  TEST_ASSERT_EQUAL(KeyHoldAction::ClearWifi, feed(hold, false, 200));
+  TEST_ASSERT_EQUAL(KeyHoldAction::OpenSetup, feed(hold, false, 200));
 }
 
 void test_ignored_key_needs_a_release_first() {
@@ -79,7 +79,7 @@ void test_ignored_key_needs_a_release_first() {
   TEST_ASSERT_EQUAL(KeyHoldAction::None, feed(hold, true, 60000));
   TEST_ASSERT_EQUAL(KeyHoldAction::None, feed(hold, false, 200));
   feed(hold, true, 6000);
-  TEST_ASSERT_EQUAL(KeyHoldAction::ClearWifi, feed(hold, false, 200));
+  TEST_ASSERT_EQUAL(KeyHoldAction::OpenSetup, feed(hold, false, 200));
 }
 
 void test_stalled_sampler_and_clock_wrap() {

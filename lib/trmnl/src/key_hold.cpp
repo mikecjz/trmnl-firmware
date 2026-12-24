@@ -36,7 +36,7 @@ KeyHoldAction keyHoldSample(KeyHold &hold, bool level_low, uint32_t now_ms, cons
   hold.ignored = false;
   if (ignored) return KeyHoldAction::None;
   const uint32_t held_ms = hold.last_low_ms - hold.since_ms;
-  if (held_ms > times.clear_wifi_ms) return KeyHoldAction::ClearWifi;
+  if (held_ms > times.setup_ms) return KeyHoldAction::OpenSetup;
   if (held_ms > times.refresh_ms) return KeyHoldAction::Refresh;
   return KeyHoldAction::None;
 }

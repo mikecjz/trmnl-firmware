@@ -15,11 +15,11 @@
  * does not shorten a hold. Plain aggregate, unit-tested natively.
  */
 
-enum class KeyHoldAction : uint8_t { None = 0, Refresh = 1, ClearWifi = 2, WipeAll = 3 };
+enum class KeyHoldAction : uint8_t { None = 0, Refresh = 1, OpenSetup = 2, WipeAll = 3 };
 
 struct KeyHoldTimes {
   uint32_t refresh_ms;    ///< longer than this: Refresh (shorter is a tap: None)
-  uint32_t clear_wifi_ms; ///< longer than this: ClearWifi
+  uint32_t setup_ms; ///< longer than this: OpenSetup
   uint32_t wipe_ms;       ///< this long: WipeAll
 };
 

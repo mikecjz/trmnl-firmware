@@ -77,6 +77,16 @@ void test_draw_fail_line_and_flag() {
   TEST_ASSERT_NOT_NULL(strstr(line, " draw-failed"));
 }
 
+void test_power_hold_line() {
+  char line[256];
+  tapTraceFormat(line, sizeof(line), 9, tapHoldRecord(5000, 2, true, true, 8120, 0));
+  TEST_ASSERT_EQUAL_STRING("tap #9 power @5000ms held=8120ms action=setup from=asleep wifi_saved=1 low_samples=0",
+                           line);
+  tapTraceFormat(line, sizeof(line), 10, tapHoldRecord(6000, 1, false, false, 3000, 301));
+  TEST_ASSERT_EQUAL_STRING("tap #10 power @6000ms held=3000ms action=refresh from=awake wifi_saved=0 low_samples=301",
+                           line);
+}
+
 void test_press_and_manual_lines() {
   char line[256];
   tapTraceFormat(line, sizeof(line), 3, tapPressRecord(1000, TapSource::SleepSnapshot, TapPhase::SleepEntry, 0x200, 9100));
@@ -104,5 +114,6 @@ int main(int argc, char **argv) {
   RUN_TEST(test_press_and_manual_lines);
   RUN_TEST(test_new_sources_phases_and_wifi_flags);
   RUN_TEST(test_draw_fail_line_and_flag);
+  RUN_TEST(test_power_hold_line);
   return UNITY_END();
 }

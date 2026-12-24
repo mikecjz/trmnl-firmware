@@ -36,6 +36,10 @@ void x4c_tap_trace_draw_done(bool flashed);
 void x4c_tap_trace_result(int request_result);
 // A draw never reached the panel (see TapDrawFail); records the internal heap.
 void x4c_tap_trace_draw_failed(TapDrawFail reason);
+// A Power key press: `action` is the KeyHoldAction it asked for (0 = a tap), see
+// x4c_power_key.h.
+void x4c_tap_trace_hold(uint8_t action, bool asleep, bool wifi_saved, uint32_t down_rtc_ms, uint32_t held_ms,
+                        uint16_t low_samples);
 // How Wi-Fi joined: the remembered AP without a scan, and with the remembered lease.
 void x4c_tap_trace_wifi_path(bool fast_rejoin, bool lease);
 

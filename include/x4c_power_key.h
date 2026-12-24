@@ -8,7 +8,7 @@
 // The X4 Classic power key's holds, in any state of the device:
 //
 //   1-5 s    fetch and full refresh, like the bottom keys   (on release)
-//   5-15 s   clear the saved Wi-Fi, open the setup page     (on release)
+//   5-15 s   open the setup page, every setting is kept     (on release)
 //   15 s     wipe every setting, open the setup page        (while still held)
 //
 // The refresh-key task (x4c_refresh_keys) samples the key for the whole wake,
@@ -42,6 +42,10 @@ void x4c_power_key_poll_portal(void);
 // through a hold would lose it. A stuck key (already acted on) does not block.
 // Does not return when the hold asked for a restart.
 void x4c_power_key_wait_released(void);
+
+// Records this wake's last Power press in the tap trace, if GPIO3 read low at
+// all. For sleep entry; a hold that restarts is recorded by the next boot.
+void x4c_power_key_trace_sleep(void);
 
 // Samples that read low this wake: 0 while the key is pressed means the press
 // does not reach the GPIO.
