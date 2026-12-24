@@ -17,7 +17,7 @@
 
 namespace {
   constexpr KeyHoldTimes kTimes = {BUTTON_MEDIUM_HOLD_TIME, BUTTON_HOLD_TIME, BUTTON_SOFT_RESET_TIME};
-  constexpr uint32_t kMagic = 0x50575232; // "PWR2"
+  constexpr uint32_t kMagic = 0x50575233; // "PWR3"
   // A carried-over hold older than this is not one: it would have wiped by now.
   constexpr uint32_t kMaxCarriedHoldMs = 2 * BUTTON_SOFT_RESET_TIME;
   constexpr uint32_t kRestartTaskStackBytes = 4096;
@@ -31,6 +31,7 @@ namespace {
     uint32_t state;    // HoldState of the key when last sampled
     uint32_t since_ms; // RTC ms when a running hold started
     uint32_t request;  // KeyHoldAction for the next boot
+    uint32_t down_ms;  // when that request's hold began (since_ms moves on at the next boot)
     uint32_t held_ms;  // how long that request's hold was, for the tap trace
     uint32_t asleep;   // 1 when that hold woke the device
     uint32_t check;
@@ -54,7 +55,7 @@ namespace {
 
   uint32_t checksum(const Retained &r) {
     return ~(r.magic ^ (r.state * 0x9E3779B1u) ^ (r.since_ms * 0x85EBCA77u) ^ (r.request * 0xC2B2AE3Du) ^
-             (r.held_ms * 0x27D4EB2Fu) ^ (r.asleep * 0x165667B1u));
+             (r.held_ms * 0x27D4EB2Fu) ^ (r.asleep * 0x165667B1u) ^ (r.down_ms * 0x9E3779B9u));
   }
 
   bool retained_valid() { return s_retained.magic == kMagic && s_retained.check == checksum(s_retained); }
@@ -129,6 +130,7 @@ void x4c_power_key_sample(uint32_t now_rtc_ms) {
   }
   if (restart) {
     s_restarting = true;
+    s_retained.down_ms = s_last_since_ms;
     s_retained.held_ms = s_last_held_ms;
     s_retained.asleep = s_last_asleep ? 1 : 0;
   }
@@ -164,7 +166,7 @@ void x4c_power_key_run_request(void) {
 
   // The restart cut that wake's own trace records short, so the hold is recorded here.
   if (request == KeyHoldAction::OpenSetup || request == KeyHoldAction::WipeAll) {
-    x4c_tap_trace_hold(static_cast<uint8_t>(request), hold.asleep != 0, WifiCaptivePortal.isSaved(), hold.since_ms,
+    x4c_tap_trace_hold(static_cast<uint8_t>(request), hold.asleep != 0, WifiCaptivePortal.isSaved(), hold.down_ms,
                        hold.held_ms, 0);
   }
 
