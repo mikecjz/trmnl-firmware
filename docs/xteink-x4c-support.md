@@ -94,7 +94,11 @@ device or OS level to reuse.
 | Button | GPIO | Behaviour |
 |---|---|---|
 | Bottom left / right / confirm / back | 5 / 2 / 8 / 9 | **Manual refresh**: wakes the unit, fetches `/api/display`, redraws with a forced full panel update |
-| Power | 3 | Wake + the existing press-duration menu (long press opens the settings portal, double click runs the server's special function) |
+| Power, tap | 3 | Wakes the unit: logo, fetch, redraw. Only read on a wake by this key |
+| Power, double-press | 3 | Runs the server's special function. Only read on a wake by this key |
+| Power, hold 1–5 s | 3 | **Manual refresh**, the same as the bottom keys; acts on release, asleep or awake |
+| Power, hold 5–15 s | 3 | Opens the setup page. Saved Wi-Fi networks, the server URL and pairing are all kept; acts on release, asleep or awake |
+| Power, hold 15 s | 3 | Wipes all settings and opens the setup page; acts at 15 s with the key still down, asleep or awake |
 | Side up / side down | 0 / 7 | Wired and active low; not used by the dashboard |
 
 How the manual refresh works:
@@ -115,7 +119,7 @@ How the manual refresh works:
    the number of panel updates in that boot (partial and full together).
 2. `src/button.cpp` reads `esp_sleep_get_ext1_wakeup_status()` to learn which key
    woke the unit; that works even for a tap released before boot reaches the
-   read. A bottom-key-only wake does not run the Power press-duration menu. A
+   read. A bottom-key-only wake does not read the Power key's taps. A
    `X4C: wake: reason=… mask=… prev_reason=… prev_mask=… prev_draws=…` line
    records the previous natural wake (and its draw count) in RTC memory, because
    opening the USB console resets the chip and loses the live wake cause. On a
@@ -159,6 +163,38 @@ How the manual refresh works:
    the task has (newlib's vfprintf alone is an 800-byte frame), and an early
    build that logged from the task panic-reset on every awake press.
 
+## Power key holds (implemented; not yet tested on hardware)
+
+`src/x4c_power_key.cpp`, with the timing in `lib/trmnl` `key_hold` (native tests in
+`test/test_key_hold`).
+
+Before this, Power was read only on an ext1 wake by Power itself. A hold that began
+while the unit was awake was ignored, and one still down at sleep entry was left out
+of the ext1 mask, so the unit slept on its timer and that timer wake did not read the
+key either. At a short refresh interval that is a large part of every cycle.
+
+* The refresh-key task samples GPIO3 every 10 ms from the start of `bl_init()`, so a
+  hold is timed while the main task is blocked in Wi-Fi, a fetch, a draw or the setup
+  page. A hold that woke the unit is timed from app start, about 0.35 s after the key
+  went down.
+* **1–5 s** joins the bottom keys' presses and is served the same way. On the setup
+  page it closes the page and refreshes if a network is saved; with none saved there
+  is nothing to fetch and it is dropped.
+* **5–15 s and 15 s** write a request to checksummed RTC no-init memory and restart
+  at once. The next boot carries it out right after opening the preferences.
+* Sleep entry waits for a Power key that is down, so the hold is decided first.
+* A hold that spans a restart keeps its start time.
+* After the 15 s wipe the key counts again only once released, across restarts and
+  deep sleep. A key pressed permanently (stuck, tight case) therefore wipes the unit
+  once, 15 s after it goes down, and again after each full power loss.
+
+Diagnosing a dead power key over USB: the `X4C: sleep: keys …` line ends with
+`p3_low=N`, the number of samples in that wake with GPIO3 low. Hold Power while the
+unit is awake: `p3_low=0` means the press does not reach GPIO3 (wiring or pin map),
+above 0 means it does. The tap trace below keeps the same evidence for later: every wake
+in which GPIO3 read low leaves a `power` line. A wake that ends in a restart leaves no
+`cycle` line, but the boot after it records the hold.
+
 ## Refresh-key tap trace (diagnostics)
 
 Taps are invisible over USB while they happen: opening the console resets the
@@ -181,6 +217,7 @@ counting through deep sleep. "+N" values are ms since the wake's app start
 | `cycle` (one per wake, at sleep entry) | `wake@` RTC ms of the wake; `reason` (3 = ext1 key, 4 = timer, 0 = reset); `ext1` wake mask; `wifi` / `fetch` / `dl` / `draw` / `sleep` phase times (`-` = not reached); `armed` sleep; `epoch` wall clock at sleep entry (convert any RTC time with `epoch - (sleep_rtc - t) / 1000`); `low_samples` key samples that read low; `task_presses` debounced presses; flags `deferred-in`, `deferred-out`, `manual`, `flashed`, `fast-rejoin`, `lease` |
 | `press` | `@` RTC ms of the press; `src` = `task` (awake sampler), `boot-grace` (tapped before sampling started), `sleep-snapshot` (last check before sleep), `key-wake` (ext1, time = wake), `deferred-wake` (the 100 ms re-wake; time = the original press), `retry` (a failed manual fetch tried again); `phase` = `before-fetch`, `before-draw`, `after-fetch`, `sleep-entry`, `wake`; `keys` GPIO mask |
 | `manual` | what the press led to: `press->fetch` and `press->flash` delays (`never` = no flash for it), `result` (3 = success), `second-fetch` when it needed a fetch of its own |
+| `power` | the last Power press of a wake: `@` RTC ms when the key went down, `held`, `action` (`none` = a tap, `refresh`, `setup`, `wipe`), `from` (`asleep` = this press woke the unit), `wifi_saved`, `low_samples` (0 for `setup` and `wipe`, which are written by the boot after the restart) |
 
 A tap that has no `press` line at its wall-clock time was missed. The `cycle`
 line around that time tells whether the device was asleep, booting before the

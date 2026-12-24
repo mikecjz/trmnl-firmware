@@ -1,7 +1,9 @@
 #pragma once
 
-enum ButtonPressResult { LongPress, DoubleClick, ShortPress, SoftReset, NoAction };
-constexpr const char *ButtonPressResultNames[] = {"LongPress", "DoubleClick", "ShortPress", "SoftReset", "NoAction"};
+// Hold: X4 Classic only, any press over BUTTON_MEDIUM_HOLD_TIME. x4c_power_key times it and acts on it.
+enum ButtonPressResult { LongPress, DoubleClick, ShortPress, SoftReset, Hold, NoAction };
+constexpr const char *ButtonPressResultNames[] = {"LongPress", "DoubleClick", "ShortPress",
+                                                  "SoftReset", "Hold",        "NoAction"};
 static_assert(sizeof(ButtonPressResultNames) / sizeof(ButtonPressResultNames[0]) == NoAction + 1,
               "one name per ButtonPressResult, in enum order");
 

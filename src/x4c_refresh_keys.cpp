@@ -11,6 +11,7 @@
 #include <esp_sleep.h>
 #include <globals.h>
 #include <key_press_latch.h>
+#include <x4c_power_key.h>
 #include <x4c_tap_trace.h>
 
 namespace {
@@ -65,6 +66,7 @@ namespace {
     for (;;) {
       // Read outside the lock: the RTC clock read is not trivially short.
       const uint32_t now_ms = rtc_now_ms();
+      x4c_power_key_sample(now_ms);
       for (size_t i = 0; i < kKeyCount; i++) {
         const bool low = key_low(kKeys[i]);
         taskENTER_CRITICAL(&s_lock);
@@ -102,6 +104,7 @@ void x4c_refresh_keys_watch_start(void) {
     keyPressLatchInitWithGrace(s_latches[i], low, was_served ? 0 : kBootGraceSamples);
     if (low) s_low_at_start |= (uint16_t)(1u << kKeys[i]);
   }
+  x4c_power_key_start(s_watch_start_rtc_ms);
   if (xTaskCreate(watch_task, "x4c_keys", kTaskStackBytes, nullptr, 1, &s_task) != pdPASS) {
     s_task = nullptr;
     esp_log_write(ESP_LOG_WARN, "X4C", "refresh key watcher not started\n");
@@ -111,12 +114,20 @@ void x4c_refresh_keys_watch_start(void) {
 bool x4c_refresh_keys_take_press(X4cKeyPress *press) {
   bool pressed = false;
   taskENTER_CRITICAL(&s_lock);
-  for (size_t i = 0; i < kKeyCount; i++) pressed |= keyPressLatchTake(s_latches[i]);
-  const X4cKeyPress seen = {s_press_rtc_ms, s_press_mask, s_press_boot_grace};
+  for (size_t i = 0; i < kKeyCount; i++)
+    pressed |= keyPressLatchTake(s_latches[i]);
+  X4cKeyPress seen = {s_press_rtc_ms, s_press_mask, s_press_boot_grace};
   s_press_rtc_ms = 0;
   s_press_mask = 0;
   s_press_boot_grace = false;
   taskEXIT_CRITICAL(&s_lock);
+  // A 1-5 s hold of the power key asks for the same refresh.
+  uint32_t hold_rtc_ms = 0;
+  if (x4c_power_key_take_refresh(&hold_rtc_ms)) {
+    if (!pressed) seen.rtc_ms = hold_rtc_ms;
+    seen.key_mask |= (uint16_t)(1u << X4C_KEY_POWER_GPIO);
+    pressed = true;
+  }
   if (pressed && press) *press = seen;
   return pressed;
 }

@@ -17,6 +17,7 @@
 #include <trmnl_log.h>
 #include <wake_init.h>
 #ifdef BOARD_XTEINK_X4_CLASSIC
+#include <x4c_power_key.h>
 #include <x4c_refresh_keys.h>
 #include <x4c_tap_trace.h>
 #endif
@@ -142,8 +143,8 @@ void startBoardHardware(const WakeContext &wake, uint32_t init_time) {
       force_full_refresh = true;
       Log_info("Refresh key wake: manual fetch + hard refresh requested");
       // The press happened while the chip slept; the wake is the closest time known.
-      const X4cKeyPress wake_press = {x4c_tap_trace_wake_rtc_ms(),
-                                      (uint16_t)(esp_sleep_get_ext1_wakeup_status() & X4C_REFRESH_KEY_MASK), false};
+      const X4cKeyPress wake_press = {
+          x4c_tap_trace_wake_rtc_ms(), (uint16_t)(esp_sleep_get_ext1_wakeup_status() & X4C_REFRESH_KEY_MASK), false};
       x4c_tap_trace_press(TapSource::KeyWake, TapPhase::Wake, wake_press.rtc_ms, wake_press.key_mask);
       x4c_refresh_keys_owe(wake_press, 0);
     }
@@ -151,6 +152,23 @@ void startBoardHardware(const WakeContext &wake, uint32_t init_time) {
       ButtonPressResult button = read_button_presses();
       wait_for_serial();
       double_click = button_wake_act(button);
+      if (button == Hold) {
+        // The key is up; give the sampling task time to debounce the release. A
+        // longer hold than this one's 1-5 s restarts the chip here instead.
+        uint32_t hold_rtc_ms = 0;
+        bool refresh_hold = false;
+        for (int i = 0; i < 20 && !refresh_hold; i++) {
+          delay(10);
+          refresh_hold = x4c_power_key_take_refresh(&hold_rtc_ms);
+        }
+        if (refresh_hold) {
+          force_full_refresh = true;
+          Log_info("Power key held 1-5 s: manual fetch + hard refresh requested");
+          const X4cKeyPress hold_press = {hold_rtc_ms, (uint16_t)(1u << X4C_KEY_POWER_GPIO), false};
+          x4c_tap_trace_press(TapSource::KeyWake, TapPhase::Wake, hold_press.rtc_ms, hold_press.key_mask);
+          x4c_refresh_keys_owe(hold_press, 0);
+        }
+      }
     } else {
       wait_for_serial();
     }
