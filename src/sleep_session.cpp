@@ -17,6 +17,7 @@
 #include <status_screens.h>
 #include <trmnl_log.h>
 #include <x4c_full_refresh.h>
+#include <x4c_power_key.h>
 #include <x4c_refresh_keys.h>
 #include <x4c_tap_trace.h>
 
@@ -59,8 +60,7 @@ enum class SleepKind { Backoff, Scheduled };
 // timer. A scheduled cycle's awake time is taken out of the sleep, so it does
 // not lengthen the fetch-to-fetch period (see fetch_schedule.h).
 static uint64_t timerSleepUs([[maybe_unused]] bool keep_timer, SleepKind kind) {
-  uint64_t sleep_us =
-    kind == SleepKind::Scheduled ? fetchTimingScheduledSleepUs() : fetchTimingBackoffSleepUs();
+  uint64_t sleep_us = kind == SleepKind::Scheduled ? fetchTimingScheduledSleepUs() : fetchTimingBackoffSleepUs();
 #ifdef BOARD_TRMNL_X
   const uint64_t now = esp_rtc_get_time_us();
   if (keep_timer && next_timer_wake_rtc_us != 0) {
@@ -90,6 +90,10 @@ static uint64_t timerSleepUs([[maybe_unused]] bool keep_timer, SleepKind kind) {
 // every sleep into a logo/dashboard boot loop. Each pin is logged so a capture
 // taken through the sleep shows the levels that were armed.
 static void arm_x4c_wake_keys(uint64_t armed_sleep_us) {
+  // A power key held right now is finished first: it cannot be armed while low,
+  // so sleeping through the hold would lose it.
+  x4c_power_key_wait_released();
+
   static const uint8_t keys[] = {
       X4C_KEY_POWER_GPIO, X4C_KEY_LEFT_GPIO, X4C_KEY_RIGHT_GPIO, X4C_KEY_CONFIRM_GPIO, X4C_KEY_BACK_GPIO};
   for (uint8_t pin : keys) {
@@ -106,10 +110,10 @@ static void arm_x4c_wake_keys(uint64_t armed_sleep_us) {
       wake_mask |= 1ULL << pin;
     }
   }
-  esp_log_write(ESP_LOG_WARN, "X4C", "sleep: keys p3=%d p5=%d p2=%d p8=%d p9=%d mask=0x%03llx draws=%lu\n",
+  esp_log_write(ESP_LOG_WARN, "X4C", "sleep: keys p3=%d p5=%d p2=%d p8=%d p9=%d mask=0x%03llx draws=%lu p3_low=%u\n",
                 digitalRead(X4C_KEY_POWER_GPIO), digitalRead(X4C_KEY_LEFT_GPIO), digitalRead(X4C_KEY_RIGHT_GPIO),
                 digitalRead(X4C_KEY_CONFIRM_GPIO), digitalRead(X4C_KEY_BACK_GPIO), (unsigned long long)wake_mask,
-                (unsigned long)x4c_draw_count);
+                (unsigned long)x4c_draw_count, (unsigned)x4c_power_key_low_samples());
 
   if (wake_mask == 0) {
     esp_log_write(ESP_LOG_WARN, "X4C", "sleep: every wake key is held low, timer wake only\n");

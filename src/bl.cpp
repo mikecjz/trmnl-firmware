@@ -15,6 +15,7 @@
 #include <wifi_session.h>
 #ifdef BOARD_XTEINK_X4_CLASSIC
 #include <wifi_network.h>
+#include <x4c_power_key.h>
 #include <x4c_refresh_keys.h>
 #include <x4c_tap_trace.h>
 #endif
@@ -65,6 +66,9 @@ void bl_init(void) {
   initPeripherals();
   WakeContext wake = readWakeContext();
   openPreferences();
+#ifdef BOARD_XTEINK_X4_CLASSIC
+  x4c_power_key_run_request(); // a wipe restarts
+#endif
   fetchTimingOnWake();
   startBoardHardware(wake, init_time);
 #ifdef X4C_LOGO_SKIP_PROBE
@@ -95,8 +99,8 @@ void bl_init(void) {
   if (pressed_before_fetch) {
     // Recorded even when this wake is already a manual refresh (key wake): the
     // press is then merged into it.
-    x4c_tap_trace_press(press.boot_grace ? TapSource::BootGrace : TapSource::Task, TapPhase::BeforeFetch,
-                        press.rtc_ms, press.key_mask);
+    x4c_tap_trace_press(press.boot_grace ? TapSource::BootGrace : TapSource::Task, TapPhase::BeforeFetch, press.rtc_ms,
+                        press.key_mask);
     x4c_refresh_keys_owe(press, 0);
   }
   if (pressed_before_fetch && !force_full_refresh) {

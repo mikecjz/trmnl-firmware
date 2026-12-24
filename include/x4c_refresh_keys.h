@@ -27,7 +27,8 @@ struct X4cKeyPress {
 // press's key. A key held longer (stuck, or held by a stand) never counts.
 void x4c_refresh_keys_watch_start(void);
 
-// Returns and clears a refresh-key press seen since the last call. `press`
+// Returns and clears a refresh-key press (or a 1-5 s hold of the power key, see
+// x4c_power_key.h) seen since the last call. `press`
 // (optional) gets the time of the first press since the last take.
 bool x4c_refresh_keys_take_press(X4cKeyPress *press = nullptr);
 

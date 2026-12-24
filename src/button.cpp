@@ -76,6 +76,14 @@ static unsigned long wait_for_button_release(unsigned long start_time) {
 }
 
 static ButtonPressResult classify_press_duration(unsigned long duration) {
+#ifdef BOARD_XTEINK_X4_CLASSIC
+  // x4c_power_key measures the same press from its own task and acts on it; only
+  // taps and double-presses are decided here.
+  if (duration > BUTTON_MEDIUM_HOLD_TIME) {
+    Log_info("Button time=%lu detected hold", duration);
+    return Hold;
+  }
+#else
   if (duration >= BUTTON_SOFT_RESET_TIME) {
     Log_info("Button time=%lu detected extra-long press", duration);
     return SoftReset;
@@ -86,6 +94,7 @@ static ButtonPressResult classify_press_duration(unsigned long duration) {
     Log_info("Button time=%lu detected long press", duration);
     return DoubleClick;
   }
+#endif
   return NoAction;
 }
 
@@ -166,6 +175,7 @@ bool button_wake_act(ButtonPressResult button) {
     double_click = true;
     break;
   case ShortPress:
+  case Hold:
   case NoAction:
     break;
   case SoftReset:

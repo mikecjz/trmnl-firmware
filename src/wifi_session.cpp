@@ -12,6 +12,7 @@
 #include <wifi-helpers.h>
 #include <wifi_network.h>
 #include <wifi_session.h>
+#include <x4c_power_key.h>
 
 #ifdef BOARD_TRMNL_X
 #include <modem.h>
@@ -143,6 +144,9 @@ void wifiSessionConnect(bool should_show_error_now) {
                             WifiCaptivePortal.getAPSSID());
       }
     });
+#endif
+#ifdef BOARD_XTEINK_X4_CLASSIC
+    WifiCaptivePortal.setPortalTickCallback(x4c_power_key_poll_portal);
 #endif
     bool portal_ok = WifiCaptivePortal.startPortal();
     if (!portal_ok) {

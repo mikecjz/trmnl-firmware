@@ -77,9 +77,15 @@
 // Manual refresh button: pressing any of the four bottom keys wakes the unit,
 // fetches /api/display and redraws the panel with a forced full refresh, even
 // when the screen content has not changed. The side keys are deliberately not
-// part of it; they stay unused by the dashboard. Power keeps its own
-// press-duration menu (long press opens the settings portal). Change this mask
-// to move the action to another button.
+// part of it; they stay unused by the dashboard. Change this mask to move the
+// action to another button.
+//
+// Holding Power works in any state of the device, asleep or awake
+// (src/x4c_power_key.cpp, using the BUTTON_*_TIME thresholds below):
+//   1-5 s    fetch and full refresh, the same as the bottom keys
+//   5-15 s   clear the saved Wi-Fi (server settings stay), open the setup page
+//   15 s     wipe all settings, open the setup page
+// A Power tap and double-press are read only on a wake by that key.
 #define X4C_REFRESH_KEY_MASK                                                                                           \
   ((1ULL << X4C_KEY_LEFT_GPIO) | (1ULL << X4C_KEY_RIGHT_GPIO) | (1ULL << X4C_KEY_CONFIRM_GPIO) |                       \
    (1ULL << X4C_KEY_BACK_GPIO))
@@ -156,6 +162,7 @@
 
 // #define FAKE_BATTERY_VOLTAGE // Uncomment to report 4.2V instead of reading ADC
 
+// On the X4 Classic these mean other actions, see X4C_KEY_POWER_GPIO above.
 #define BUTTON_HOLD_TIME                   5000
 #define BUTTON_MEDIUM_HOLD_TIME            1000
 #define BUTTON_SOFT_RESET_TIME             15000

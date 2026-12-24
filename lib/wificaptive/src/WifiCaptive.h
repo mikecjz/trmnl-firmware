@@ -96,7 +96,6 @@ private:
   void writeWifiCredentials();
   void saveLastUsedWifiIndex(int index);
   int readLastUsedWifiIndex();
-  void clearPortalRequest();
   int findSavedWifiIndex(const WifiCredentials credentials);
   bool tryConnectWithRetries(const WifiCredentials creds, int last_used_index);
   std::vector<WifiCredentials> matchNetworks(std::vector<WifiNetwork> &scanResults, WifiCredentials wifiCredentials[]);
@@ -128,6 +127,9 @@ public:
   bool apiServerConfigured();
 
   void requestPortal();
+
+  /// @brief Takes back requestPortal(): the next WiFi session uses the saved networks.
+  void clearPortalRequest();
 
   /// @brief True when the portal should open: nothing is saved, or requestPortal() was called.
   bool isPortalNeeded();
