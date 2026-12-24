@@ -55,8 +55,17 @@ void button_log_wake_source(void) {
 }
 #endif // BOARD_XTEINK_X4_CLASSIC
 
+// The X4 Classic power key has no external pull-up (see docs/xteink-x4c-support.md):
+// a plain INPUT drops the pull-up pins_init() set, so a released key floats and can
+// read low, stretching a press toward the soft-reset time or hiding a real release.
+#ifdef BOARD_XTEINK_X4_CLASSIC
+#define BUTTON_PIN_MODE INPUT_PULLUP
+#else
+#define BUTTON_PIN_MODE INPUT
+#endif
+
 static unsigned long wait_for_button_release(unsigned long start_time) {
-  pinMode(pDevice->interrupt_pin, INPUT);
+  pinMode(pDevice->interrupt_pin, BUTTON_PIN_MODE);
   while (digitalRead(pDevice->interrupt_pin) == LOW && millis() - start_time < BUTTON_SOFT_RESET_TIME) {
     delay(10);
   }
@@ -105,7 +114,7 @@ static ButtonPressResult wait_for_second_press(unsigned long start_time) {
 static ButtonPressResult classify_button_presses() {
   auto time_start = millis();
   Log_info("Button time=%lu: start", time_start);
-  pinMode(pDevice->interrupt_pin, INPUT);
+  pinMode(pDevice->interrupt_pin, BUTTON_PIN_MODE);
   if (digitalRead(pDevice->interrupt_pin) == HIGH) {
     if (time_start < 2000) {
       Log_info("Button: already released at start (GPIO wakeup), waiting for second press");
