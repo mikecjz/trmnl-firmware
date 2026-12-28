@@ -195,6 +195,18 @@ above 0 means it does. The tap trace below keeps the same evidence for later: ev
 in which GPIO3 read low leaves a `power` line. A wake that ends in a restart leaves no
 `cycle` line, but the boot after it records the hold.
 
+## Loading screen (the spinner)
+
+Only a wake that is neither a timer wake nor a manual refresh draws it. It must never be what a wake
+leaves behind (TRMN-84):
+
+- A wake that fails to fetch or draw redraws the last cached image before sleeping, or shows an
+  error screen when there is none (`replace_loading_screen()`).
+- A restart nobody asked for (crash, watchdog, brownout, USB host reset) does not draw it. It sends
+  `Restarted unasked, reset reason N` to the server's `/api/log` instead (N is `esp_reset_reason_t`).
+- One TLS handshake may take 15 s (`NET_HANDSHAKE_TIMEOUT_MS`), then the fetch is retried in the
+  same wake. The Arduino core's default is 120 s, longer than the 90 s network budget.
+
 ## Refresh-key tap trace (diagnostics)
 
 Taps are invisible over USB while they happen: opening the console resets the

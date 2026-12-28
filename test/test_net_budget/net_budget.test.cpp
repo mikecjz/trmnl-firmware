@@ -167,6 +167,21 @@ void test_the_shipped_allowance_is_in_the_documented_range() {
   TEST_ASSERT_TRUE(NET_BUDGET_LIMIT_MS < 20UL * 60UL * 1000UL);
 }
 
+void test_a_stalled_handshake_leaves_budget_for_a_retry() {
+  // The core's 120 s default outlived the whole budget (TRMN-84).
+  NetBudget budget = {};
+  netBudgetStart(budget, 0, NET_BUDGET_LIMIT_MS);
+  TEST_ASSERT_TRUE(netBudgetRemainingMs(budget, 2 * NET_HANDSHAKE_TIMEOUT_MS) > NET_BUDGET_MIN_RECONNECT_MS);
+}
+
+void test_handshake_timeout_is_whole_seconds_and_never_zero() {
+  TEST_ASSERT_EQUAL_UINT32(15, netHandshakeTimeoutSeconds(15000));
+  TEST_ASSERT_EQUAL_UINT32(3, netHandshakeTimeoutSeconds(2001));
+  TEST_ASSERT_EQUAL_UINT32(1, netHandshakeTimeoutSeconds(1));
+  TEST_ASSERT_EQUAL_UINT32(1, netHandshakeTimeoutSeconds(0));
+  TEST_ASSERT_EQUAL_UINT32(4294968, netHandshakeTimeoutSeconds(UINT32_MAX));
+}
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -188,5 +203,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_an_abort_is_recorded_for_the_request_policy);
   RUN_TEST(test_api_and_image_share_the_one_budget);
   RUN_TEST(test_the_shipped_allowance_is_in_the_documented_range);
+  RUN_TEST(test_a_stalled_handshake_leaves_budget_for_a_retry);
+  RUN_TEST(test_handshake_timeout_is_whole_seconds_and_never_zero);
   return UNITY_END();
 }

@@ -276,7 +276,7 @@ https_request_err_e HttpRetryRequest::attemptWiFi() {
       _contentType = https->header("Content-Type");
       return readWiFiBody(*https, https->getSize());
     },
-    /*resumable=*/true);
+    /*resumable=*/true, netBudgetClampTimeoutMs(NET_HANDSHAKE_TIMEOUT_MS));
 }
 
 https_request_err_e HttpRetryRequest::readWiFiBody(HTTPClient &https, int contentLength) {

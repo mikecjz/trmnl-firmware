@@ -45,3 +45,8 @@ bool netBudgetTakeReconnect(NetBudget &budget, uint64_t now_ms) {
 }
 
 void netBudgetMarkFetchAborted(NetBudget &budget) { budget.fetch_aborted = true; }
+
+uint32_t netHandshakeTimeoutSeconds(uint32_t timeout_ms) {
+  const uint32_t seconds = timeout_ms / 1000 + (timeout_ms % 1000 != 0 ? 1 : 0);
+  return seconds > 0 ? seconds : 1;
+}

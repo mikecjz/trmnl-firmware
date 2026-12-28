@@ -44,6 +44,15 @@ static constexpr uint32_t NET_BUDGET_MIN_ATTEMPT_MS = 2000;
 /// fresh join) with less than this left.
 static constexpr uint32_t NET_BUDGET_MIN_RECONNECT_MS = 10000;
 
+/// Longest one TLS handshake may take. The core's default is 120 s, longer than
+/// the whole budget above, so one stalled handshake froze the wake and left no
+/// time to retry.
+static constexpr uint32_t NET_HANDSHAKE_TIMEOUT_MS = 15000;
+
+/// A handshake timeout in the whole seconds setHandshakeTimeout() takes: rounded
+/// up, and at least 1.
+uint32_t netHandshakeTimeoutSeconds(uint32_t timeout_ms);
+
 /// Start the budget at `now_ms`. Only the first call fixes the anchor, so a
 /// later call in the same wake does not extend the deadline.
 void netBudgetStart(NetBudget &budget, uint64_t now_ms, uint32_t limit_ms);

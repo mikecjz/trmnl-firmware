@@ -92,22 +92,26 @@ static bool panelIsColor(void) {
 }
 
 void showWakeLogo(void) {
+  bool loading_drawn = false;
   Log.info("%s [%d]: Display TRMNL logo start\r\n", __FILE__, __LINE__);
 
 #ifdef BOARD_TRMNL_X
 
   if (!otg_message && WifiCaptivePortal.isSaved()) {
-    display_show_image(storedLogoOrDefault(1), DEFAULT_IMAGE_SIZE, false, true);
+    loading_drawn = display_show_image(storedLogoOrDefault(1), DEFAULT_IMAGE_SIZE, false, true);
     touchbar_redraw_pending_indicator();
   } else if (!WifiCaptivePortal.isSaved()) {
     showMessageWithLogo(NONE);
   }
 #else
-  if (!panelIsColor()) display_show_image(storedLogoOrDefault(1), DEFAULT_IMAGE_SIZE, false, true);
+  if (!panelIsColor()) loading_drawn = display_show_image(storedLogoOrDefault(1), DEFAULT_IMAGE_SIZE, false, true);
 #endif // BOARD_TRMNL_X
   // Force the display to show the current playlist image after the loading screen
   // (even if it hasn't changed)
-  DisplayedImage::cover();
+  if (loading_drawn)
+    DisplayedImage::coverWithLoading();
+  else
+    DisplayedImage::cover();
 
   need_to_refresh_display = 1;
   preferences.putBool(PREFERENCES_DEVICE_REGISTERED_KEY, false);

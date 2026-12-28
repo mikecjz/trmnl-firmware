@@ -4,6 +4,7 @@
 #include <HTTPClient.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
+#include <net_budget.h>
 #include <trmnl_log.h>
 
 #include "api-client/request_headers.h"
@@ -22,10 +23,13 @@ uint32_t downloadStream(WiFiClient *stream, int content_size, uint8_t *buffer);
  * @brief Higher-order function that sets up WiFiClient and HTTPClient, then runs a callback
  * @param url The initial URL to connect to
  * @param callback Function to call with the HTTPClient pointer and error code
+ * @param resumable Resume the TLS session across deep sleep (trmnl.app only)
+ * @param handshakeTimeoutMs Longest the TLS handshake may take
  * @return The value returned by the callback
  */
 template <typename Callback, typename ReturnType = decltype(std::declval<Callback>()(nullptr, (HttpError)0))>
-ReturnType withHttp(const String &url, Callback callback, bool resumable = false) {
+ReturnType withHttp(const String &url, Callback callback, bool resumable = false,
+                    uint32_t handshakeTimeoutMs = NET_HANDSHAKE_TIMEOUT_MS) {
   Log_info("==== withHttp() %s", url.c_str());
 
   bool isHttps = (url.indexOf("https://") != -1);
@@ -42,6 +46,8 @@ ReturnType withHttp(const String &url, Callback callback, bool resumable = false
       secureClient = new WiFiClientSecure();
     }
     secureClient->setInsecure();
+    // HTTPClient's timeouts do not cover the handshake, whose default is 120 s.
+    secureClient->setHandshakeTimeout(netHandshakeTimeoutSeconds(handshakeTimeoutMs));
     client = secureClient;
   } else {
     client = new WiFiClient();

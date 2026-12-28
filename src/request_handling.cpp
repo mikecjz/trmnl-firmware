@@ -13,6 +13,8 @@
 #include <touch_i2c_lock.h>
 #include <trmnl_log.h>
 
+#include "cached_images.h"
+
 void showImageTooBigIfNeeded(https_request_err_e request_result) {
   if (request_result == HTTPS_IMAGE_FILE_TOO_BIG) {
     iqs323_task_i2c_lock();
@@ -28,6 +30,7 @@ void applyRetryPolicy(https_request_err_e request_result, bool should_show_error
   if (netBudgetFetchAborted()) {
     Log_info("%s [%d]: network budget exhausted; sleeping to the next scheduled fetch\r\n", __FILE__, __LINE__);
     iqs323_task_i2c_lock();
+    replace_loading_screen(); // before the panel sleeps
     display_sleep();
     goToSleepOnSchedule();
   }
@@ -55,6 +58,7 @@ void applyRetryPolicy(https_request_err_e request_result, bool should_show_error
     if (failure_action == RequestFailureAction::StayQuiet) {
       Log.info("%s [%d]: retry: %d - time to sleep: %d\r\n", __FILE__, __LINE__, retries, retry_sleep);
       iqs323_task_i2c_lock();
+      replace_loading_screen();
       display_sleep();
       goToSleep();
     }
