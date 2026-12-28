@@ -79,5 +79,20 @@ uint32_t netBudgetClampTimeoutMs(const NetBudget &budget, uint64_t now_ms, uint3
 /// make it worthwhile. The first successful call consumes it.
 bool netBudgetTakeReconnect(NetBudget &budget, uint64_t now_ms);
 
+/// Reconnect Wi-Fi in full after this many failed connections in a row...
+static constexpr uint8_t NET_BUDGET_REJOIN_AFTER_FAILURES = 2;
+
+/// ...or after one, once this much of the budget is gone: a stall in two steps
+/// of one attempt can take 30 s.
+static constexpr uint32_t NET_BUDGET_REJOIN_AFTER_MS = 28000;
+
+/// Do not start that reconnect with less than this left: one join may take 15 s,
+/// and the fetch still has to run after it.
+static constexpr uint32_t NET_BUDGET_MIN_REJOIN_MS = 20000;
+
+/// True when the fetch should drop the Wi-Fi connection and join afresh. Uses up
+/// the wake's single reconnect.
+bool netBudgetTakeRejoin(NetBudget &budget, uint64_t now_ms, uint8_t failed_connections);
+
 /// Record that a request was abandoned because the budget ran out.
 void netBudgetMarkFetchAborted(NetBudget &budget);

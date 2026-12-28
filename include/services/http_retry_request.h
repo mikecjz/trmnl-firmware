@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <api-client/request_headers.h>
+#include <fetch_ladder.h>
 #include <types.h>
 
 #define HTTP_DEFAULT_TIMEOUT_MS  15000 // Wi-Fi connect and read timeout
@@ -9,8 +10,6 @@
 // truncated: cap the effective read timeout here instead (60 s).
 #define HTTP_MAX_TIMEOUT_MS      60000
 #define HTTP_MODEM_TIMEOUT_MS    60000 // TRMNL X 5 GHz path (AT+HTTPCLIENT)
-#define HTTP_FAST_RETRY_ATTEMPTS 5     // whole request is retried on any error
-#define HTTP_FAST_RETRY_DELAY_MS 2000
 
 class HTTPClient;
 
@@ -28,7 +27,7 @@ struct HttpRetryRequestConfig {
 // One HTTP GET with retries, over Wi-Fi (HTTPClient) or, on TRMNL X joined to
 // a 5 GHz network, the modem's AT+HTTPCLIENT. The body is owned by this object
 // and stays valid until it is destroyed.
-class HttpRetryRequest {
+class HttpRetryRequest : private FetchLadderOps {
 public:
   explicit HttpRetryRequest(const HttpRetryRequestConfig &config);
   ~HttpRetryRequest();
@@ -47,8 +46,14 @@ public:
 
 private:
   bool useModem() const;
-  // Give up on the request because the wake's network budget is spent.
-  https_request_err_e abandonForBudget(uint8_t attempt, https_request_err_e last_err);
+  // FetchLadderOps
+  Result attempt(FetchAttempt &failure) override;
+  bool canRejoin() override;
+  bool rejoinWifi(uint32_t limit_ms) override;
+  void readLink(FetchLink &link) override;
+  void wait(uint32_t ms) override;
+  uint64_t nowMs() override;
+
   https_request_err_e attemptOnce();
   https_request_err_e attemptWiFi();
   https_request_err_e readWiFiBody(HTTPClient &https, int contentLength);
@@ -60,12 +65,14 @@ private:
   https_request_err_e attemptModem();
 #endif
   https_request_err_e finishBody();
+  FetchStep failedStep() const;
   void resetAttemptState();
   void releaseBody();
-  int32_t signalRssi() const;
 
   HttpRetryRequestConfig _config;
   uint32_t _readTimeoutMs;
+  https_request_err_e _error = HTTPS_NO_ERR; // of the last attempt
+  FetchStep _failedStep = FetchStep::None;
   int _httpCode = 0;
   String _contentType;
   String _errorDetail;

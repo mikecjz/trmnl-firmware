@@ -119,7 +119,9 @@ void bl_init(void) {
   if (restarted_unasked) Log_error_submit("Restarted unasked, reset reason %d", (int)esp_reset_reason());
 #endif
   ensureDeviceSetUp(); // may sleep
-  submitStoredLogs();
+  // After a failed wake the fetch goes first: it reconnects when the connection is bad, an upload can't.
+  // showScreen() sends the logs once the fetch works.
+  if (preferences.getInt(PREFERENCES_CONNECT_API_RETRY_COUNT, 1) <= 1) submitStoredLogs();
   log_retry = true;
 
 #ifdef BOARD_XTEINK_X4_CLASSIC

@@ -53,7 +53,15 @@ static bool storeLogString(const char *log_buffer) {
   return true;
 }
 
+static bool stored_logs_held = false;
+
+void holdStoredLogs(bool hold) { stored_logs_held = hold; }
+
 void submitStoredLogs(void) {
+  if (stored_logs_held) {
+    Log_info("The server can't be reached; keeping the stored logs for the next fetch that works.");
+    return;
+  }
   if (WiFi.isConnected() == false) {
     Log_info("WiFi not connected; not submitting stored logs.");
     return;

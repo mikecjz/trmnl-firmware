@@ -9,6 +9,7 @@
 
 #include "api-client/request_headers.h"
 #include "resumable_wifi_client_secure.h"
+#include "staged_wifi_client_secure.h"
 
 // Error codes for the HTTP utilities - using distinct values to avoid overlap
 enum HttpError {
@@ -43,7 +44,7 @@ ReturnType withHttp(const String &url, Callback callback, bool resumable = false
     if (resumable && isTrmnlApi) {
       secureClient = new ResumableWiFiClientSecure(); // trmnl.app only: resume the TLS session across deep sleep
     } else {
-      secureClient = new WiFiClientSecure();
+      secureClient = new StagedWiFiClientSecure();
     }
     secureClient->setInsecure();
     // HTTPClient's timeouts do not cover the handshake, whose default is 120 s.

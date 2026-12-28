@@ -14,9 +14,12 @@ bool requestIsFailure(https_request_err_e result) {
   }
 }
 
-RequestFailureAction requestFailureAction(https_request_err_e result, bool showErrorNow, uint8_t failedWakes) {
+RequestFailureAction requestFailureAction(https_request_err_e result, bool showErrorNow, uint8_t failedWakes,
+                                          uint32_t scheduleSeconds) {
   if (!requestIsFailure(result)) return RequestFailureAction::ResetCount;
   if (showErrorNow) return RequestFailureAction::ShowNow;
+  if (failedWakes <= MAX_NEXT_SLOT_RETRIES && scheduleSeconds <= SHORT_TERM_SLOW_RETRY_INTERVAL)
+    return RequestFailureAction::RetryNextSlot;
   return failedWakes < MAX_QUIET_SLOW_RETRIES ? RequestFailureAction::StayQuiet : RequestFailureAction::ShowError;
 }
 

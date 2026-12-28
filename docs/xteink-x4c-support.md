@@ -207,6 +207,31 @@ leaves behind (TRMN-84):
 - One TLS handshake may take 15 s (`NET_HANDSHAKE_TIMEOUT_MS`), then the fetch is retried in the
   same wake. The Arduino core's default is 120 s, longer than the 90 s network budget.
 
+## Failed fetches
+
+A wake has 90 s for all its network work (`net_budget.h`). Inside it (`fetch_ladder.h`):
+
+- After two failed connections in a row, or one that took about 28 s, the device switches the radio
+  off and joins Wi-Fi afresh with a new DHCP lease, once per wake. It is skipped with less than 20 s left.
+- When the wake still fails, the next scheduled slot tries again. From the third failed wake in a row
+  the wait is 5 minutes, so an outage doesn't drain the battery (`MAX_NEXT_SLOT_RETRIES`).
+- Every GET that didn't work first time is logged and sent to `/api/log` after the next fetch that
+  works; nothing is uploaded while the connection is down. Example:
+
+  `HTTP GET recovered after 2 failed attempts: tcp(-1) 15.0s, tcp(-1) 15.0s [ap .. ch 1 -33 dBm, router silent]; Wi-Fi reconnect ok 3.2s; then ok [ap .. ch 1 -31 dBm, router answers]`
+
+Each attempt shows the step it failed at: `wifi`, `dns`, `tcp`, `tls`, `response` (connected, no
+answer), `http` (error status) or `body`. Reading it:
+
+| Log | Points to |
+|---|---|
+| `router silent`, and the reconnect cures it | this wake's Wi-Fi connection |
+| `router answers`, but `dns`, `tcp` or `tls` fails before and after the reconnect | the network beyond the router, or the server |
+| `http(5xx)` | the server |
+
+"Router answers" means any reply to a TCP connect on port 53. A router that drops it unanswered always
+looks silent, so compare with the lines from working reconnects.
+
 ## Refresh-key tap trace (diagnostics)
 
 Taps are invisible over USB while they happen: opening the console resets the
