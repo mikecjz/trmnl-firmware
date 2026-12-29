@@ -32,6 +32,8 @@ namespace {
   KeyPressLatch s_latches[kKeyCount];
   portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
   TaskHandle_t s_task = nullptr;
+  volatile bool s_stop_requested = false;
+  volatile bool s_stopped = false; // set by the task after its last clock read
 
   // The first press since the last take: when (RTC ms) and which keys. Written
   // by the task inside s_lock.
@@ -63,7 +65,7 @@ namespace {
   bool key_low(uint8_t pin) { return gpio_get_level(static_cast<gpio_num_t>(pin)) == 0; }
 
   void watch_task(void *) {
-    for (;;) {
+    while (!s_stop_requested) {
       // Read outside the lock: the RTC clock read is not trivially short.
       const uint32_t now_ms = rtc_now_ms();
       x4c_power_key_sample(now_ms);
@@ -86,6 +88,8 @@ namespace {
       }
       vTaskDelay(kSamplePeriod);
     }
+    s_stopped = true;
+    vTaskDelete(nullptr);
   }
 } // namespace
 
@@ -109,6 +113,15 @@ void x4c_refresh_keys_watch_start(void) {
     s_task = nullptr;
     esp_log_write(ESP_LOG_WARN, "X4C", "refresh key watcher not started\n");
   }
+}
+
+void x4c_refresh_keys_watch_stop(void) {
+  if (s_task == nullptr) return;
+  s_stop_requested = true;
+  const TickType_t started = xTaskGetTickCount();
+  while (!s_stopped && xTaskGetTickCount() - started < 5 * kSamplePeriod)
+    vTaskDelay(1);
+  s_task = nullptr;
 }
 
 bool x4c_refresh_keys_take_press(X4cKeyPress *press) {

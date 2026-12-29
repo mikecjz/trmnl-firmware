@@ -195,6 +195,14 @@ above 0 means it does. The tap trace below keeps the same evidence for later: ev
 in which GPIO3 read low leaves a `power` line. A wake that ends in a restart leaves no
 `cycle` line, but the boot after it records the hold.
 
+## Deep sleep and the RTC clock lock
+
+Enter deep sleep only through `startDeepSleep()` (`sleep_session.cpp`). ESP-IDF 5.5.2 stalls the other
+core and then takes the lock behind `esp_rtc_get_time_us()`. If the key watcher was stalled while
+holding it, the chip hangs and the interrupt watchdog restarts it (`Restarted unasked, reset reason 5`,
+about 0.9 s after the `sleep` time in the tap trace). `startDeepSleep()` stops the key watcher first. A
+new task that reads that clock must be stopped there too.
+
 ## Loading screen (the spinner)
 
 Only a wake that is neither a timer wake nor a manual refresh draws it. It must never be what a wake

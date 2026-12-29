@@ -27,6 +27,13 @@ struct X4cKeyPress {
 // press's key. A key held longer (stuck, or held by a stand) never counts.
 void x4c_refresh_keys_watch_start(void);
 
+// Stops the sampling. Call right before esp_deep_sleep_start(), which stalls the
+// other core and then takes the lock behind esp_rtc_get_time_us(). Stalled inside
+// that read, the watcher never lets go of the lock, and the interrupt watchdog
+// resets the chip (reset reason 5, TRMN-84). ESP-IDF 5.5.2 guards light sleep
+// against this, not deep sleep.
+void x4c_refresh_keys_watch_stop(void);
+
 // Returns and clears a refresh-key press (or a 1-5 s hold of the power key, see
 // x4c_power_key.h) seen since the last call. `press`
 // (optional) gets the time of the first press since the last take.
