@@ -13,6 +13,8 @@
 #include <touch_i2c_lock.h>
 #include <trmnl_log.h>
 
+#include "cached_images.h"
+
 void showImageTooBigIfNeeded(https_request_err_e request_result) {
   if (request_result == HTTPS_IMAGE_FILE_TOO_BIG) {
     iqs323_task_i2c_lock();
@@ -22,22 +24,18 @@ void showImageTooBigIfNeeded(https_request_err_e request_result) {
 }
 
 void applyRetryPolicy(https_request_err_e request_result, bool should_show_error_now) {
-  // The wake's network budget ran out, so the fetch was abandoned: do not count
-  // it as a server failure and do not retry now. Sleep to the next grid point
-  // and let the next timer wake try with a fresh budget.
-  if (netBudgetFetchAborted()) {
-    Log_info("%s [%d]: network budget exhausted; sleeping to the next scheduled fetch\r\n", __FILE__, __LINE__);
-    iqs323_task_i2c_lock();
-    display_sleep();
-    goToSleepOnSchedule();
-  }
+  // The wake's network budget ran out: no time is left to do more in this wake, so never show the
+  // error now. It counts like any other failure, or an outage would never reach the longer retry wait.
+  const bool abandoned = netBudgetFetchAborted();
+  if (abandoned) should_show_error_now = false;
 
   if (!preferences.isKey(PREFERENCES_CONNECT_API_RETRY_COUNT)) {
     preferences.putInt(PREFERENCES_CONNECT_API_RETRY_COUNT, 1);
   }
 
   uint8_t retries = preferences.getInt(PREFERENCES_CONNECT_API_RETRY_COUNT);
-  RequestFailureAction failure_action = requestFailureAction(request_result, should_show_error_now, retries);
+  RequestFailureAction failure_action = 
+    requestFailureAction(request_result, should_show_error_now, retries, refreshInterval.seconds());
 
   if (failure_action == RequestFailureAction::ResetCount) {
     if (request_result == HTTPS_IMAGE_DOWNLOAD_FAILED) // API answered, so no backoff
@@ -46,6 +44,19 @@ void applyRetryPolicy(https_request_err_e request_result, bool should_show_error
     else
       Log_info("Connection done successfully or WiFi failed. Retries counter reset.");
     preferences.putInt(PREFERENCES_CONNECT_API_RETRY_COUNT, 1);
+    if (abandoned) { // the API answered, but the image download ran out of time
+      iqs323_task_i2c_lock();
+      replace_loading_screen();
+      display_sleep();
+      goToSleepOnSchedule();
+    }
+  } else if (failure_action == RequestFailureAction::RetryNextSlot) {
+    preferences.putInt(PREFERENCES_CONNECT_API_RETRY_COUNT, retries + 1);
+    Log.info("%s [%d]: failed wake %d; retrying at the next scheduled fetch\r\n", __FILE__, __LINE__, retries);
+    iqs323_task_i2c_lock();
+    replace_loading_screen(); // before the panel sleeps
+    display_sleep();
+    goToSleepOnSchedule();
   } else if (failure_action == RequestFailureAction::ShowNow) {
     Log.info("%s [%d]: Manual wake - showing error now, no retry scheduled\r\n", __FILE__, __LINE__);
   } else {
@@ -55,6 +66,7 @@ void applyRetryPolicy(https_request_err_e request_result, bool should_show_error
     if (failure_action == RequestFailureAction::StayQuiet) {
       Log.info("%s [%d]: retry: %d - time to sleep: %d\r\n", __FILE__, __LINE__, retries, retry_sleep);
       iqs323_task_i2c_lock();
+      replace_loading_screen();
       display_sleep();
       goToSleep();
     }

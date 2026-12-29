@@ -44,4 +44,18 @@ bool netBudgetTakeReconnect(NetBudget &budget, uint64_t now_ms) {
   return true;
 }
 
+bool netBudgetTakeRejoin(NetBudget &budget, uint64_t now_ms, uint8_t failed_connections) {
+  if (failed_connections == 0) return false;
+  if (failed_connections < NET_BUDGET_REJOIN_AFTER_FAILURES &&
+      netBudgetElapsedMs(budget, now_ms) < NET_BUDGET_REJOIN_AFTER_MS)
+    return false;
+  if (netBudgetRemainingMs(budget, now_ms) < NET_BUDGET_MIN_REJOIN_MS) return false;
+  return netBudgetTakeReconnect(budget, now_ms);
+}
+
 void netBudgetMarkFetchAborted(NetBudget &budget) { budget.fetch_aborted = true; }
+
+uint32_t netHandshakeTimeoutSeconds(uint32_t timeout_ms) {
+  const uint32_t seconds = timeout_ms / 1000 + (timeout_ms % 1000 != 0 ? 1 : 0);
+  return seconds > 0 ? seconds : 1;
+}

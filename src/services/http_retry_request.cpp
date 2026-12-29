@@ -1,6 +1,7 @@
 #include <HTTPClient.h>
 #include <StreamString.h>
 #include <WiFi.h>
+#include <app_logger.h>
 #include <config.h>
 #include <http_client.h>
 #include <http_utils.h>
@@ -15,6 +16,7 @@
 #include <wifi_network.h>
 
 #include "esp_log.h"
+#include "lwip/sockets.h"
 
 #ifdef BOARD_TRMNL_X
 #include <WifiCaptive.h>
@@ -54,6 +56,38 @@ namespace {
     bool _overflowed = false;
   };
 
+  // Whether the router is still reachable, from any reply to a TCP connect: a refusal is one too. A
+  // router that drops the packet unanswered looks silent.
+  bool gatewayAnswers() {
+    constexpr uint16_t DNS_PORT = 53;
+    constexpr long TIMEOUT_US = 700 * 1000;
+    const int sock = lwip_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (sock < 0) return false;
+    lwip_fcntl(sock, F_SETFL, lwip_fcntl(sock, F_GETFL, 0) | O_NONBLOCK);
+
+    struct sockaddr_in gateway = {};
+    gateway.sin_family = AF_INET;
+    gateway.sin_addr.s_addr = (uint32_t)WiFi.gatewayIP();
+    gateway.sin_port = htons(DNS_PORT);
+
+    bool answers = false;
+    if (lwip_connect(sock, (struct sockaddr *)&gateway, sizeof(gateway)) == 0) {
+      answers = true;
+    } else if (errno == EINPROGRESS) {
+      fd_set writable;
+      FD_ZERO(&writable);
+      FD_SET(sock, &writable);
+      struct timeval timeout = {0, TIMEOUT_US};
+      int error = 0;
+      socklen_t size = sizeof(error);
+      if (lwip_select(sock + 1, nullptr, &writable, nullptr, &timeout) > 0 &&
+          lwip_getsockopt(sock, SOL_SOCKET, SO_ERROR, &error, &size) == 0)
+        answers = error == 0 || error == ECONNREFUSED || error == ECONNRESET;
+    }
+    lwip_close(sock);
+    return answers;
+  }
+
 } // namespace
 
 HttpRetryRequest::HttpRetryRequest(const HttpRetryRequestConfig &config) : _config(config) {
@@ -65,59 +99,67 @@ HttpRetryRequest::~HttpRetryRequest() { releaseBody(); }
 
 // ---- public ---------------------------------------------------------------
 
-https_request_err_e HttpRetryRequest::abandonForBudget(uint8_t attempt, https_request_err_e last_err) {
-  netBudgetMarkFetchAborted();
-  // A caller reads HTTPS_NO_ERR as success: report a timeout if nothing failed yet.
-  if (last_err == HTTPS_NO_ERR) last_err = HTTPS_TIMED_OUT;
-  _errorDetail = "network budget exhausted before attempt " + String(attempt);
-  esp_log_write(ESP_LOG_WARN, "net-budget",
-                "net budget: exhausted after %llu ms (limit %u ms); abandoning fetch at attempt %u/%u (%s)\n",
-                (unsigned long long)netBudgetElapsedMs(), (unsigned)NET_BUDGET_LIMIT_MS, (unsigned)attempt,
-                (unsigned)HTTP_FAST_RETRY_ATTEMPTS, https_request_err_str(last_err));
-  return last_err;
-}
-
 https_request_err_e HttpRetryRequest::execute() {
-  https_request_err_e err = HTTPS_NO_ERR;
-  for (uint8_t attempt = 1; attempt <= HTTP_FAST_RETRY_ATTEMPTS; ++attempt) {
-    // The budget is shared by every request in this wake (API fetch, image
-    // fetch, their reconnect) and every retry; once it is spent, abandon the
-    // fetch instead of asking the network for more time.
-    if (netBudgetExpired()) {
-      return abandonForBudget(attempt, err);
-    }
+  FetchTrace trace = {};
+  const FetchOutcome outcome = runFetchLadder(netBudget(), *this, trace);
+  const bool failed = outcome != FetchOutcome::Ok;
 
-    err = attemptOnce();
+  // An upload would stall the same way, so the logs wait for a fetch that works.
+  const bool no_connection = failed && (_failedStep == FetchStep::Wifi || fetchStepIsConnection(_failedStep));
+  holdStoredLogs(no_connection);
 
-    if (err == HTTPS_NO_ERR) {
-      return err; // success!
-    }
-
-    if (!shouldFastRetry(_httpCode, err)) {
-      // Deterministic failure (e.g. 404): another identical request will not help.
-      Log_error("HTTP GET failed (code %d, not retried): %s - %s, RSSI %" PRId32, _httpCode, https_request_err_str(err),
-                _errorDetail.c_str(), signalRssi());
-      return err;
-    }
-
-    Log_error_serial("Connection attempt %d/%d failed: %s", attempt, HTTP_FAST_RETRY_ATTEMPTS, _errorDetail.c_str());
-
-    if (attempt < HTTP_FAST_RETRY_ATTEMPTS) {
-      // Do not spend the last of the budget on a backoff the next attempt could
-      // not use, and never sleep past the deadline.
-      if (netBudgetRemainingMs() <= HTTP_FAST_RETRY_DELAY_MS + NET_BUDGET_MIN_ATTEMPT_MS) {
-        return abandonForBudget(attempt + 1, err);
-      }
-      delay(HTTP_FAST_RETRY_DELAY_MS);
-    }
+  if (outcome == FetchOutcome::Abandoned) {
+    netBudgetMarkFetchAborted();
+    // A caller reads HTTPS_NO_ERR as success: report a timeout if nothing failed yet.
+    if (_error == HTTPS_NO_ERR) _error = HTTPS_TIMED_OUT;
+    _errorDetail = "network budget exhausted after " + String(trace.failure_count) + " attempts";
+    esp_log_write(ESP_LOG_WARN, "net-budget",
+                  "net budget: exhausted after %llu ms (limit %u ms); abandoning fetch after %u attempts (%s)\n",
+                  (unsigned long long)netBudgetElapsedMs(), (unsigned)NET_BUDGET_LIMIT_MS,
+                  (unsigned)trace.failure_count, https_request_err_str(_error));
   }
-  if (netBudgetExpired()) {
-    return abandonForBudget(HTTP_FAST_RETRY_ATTEMPTS, err);
+
+  if (failed) {
+    // Stored, and sent after the next fetch that works
+    Log_error("HTTP GET failed after %u attempts: %s - %s; %s", (unsigned)trace.failure_count,
+              https_request_err_str(_error), _errorDetail.c_str(), fetchTraceText(trace).c_str());
+    return _error;
   }
-  Log_error("HTTP GET failed after %d attempts: %s - %s, RSSI %" PRId32, HTTP_FAST_RETRY_ATTEMPTS,
-            https_request_err_str(err), _errorDetail.c_str(), signalRssi());
-  return err;
+  if (trace.failure_count > 0)
+    Log_error("HTTP GET recovered after %u failed attempts: %s", (unsigned)trace.failure_count,
+              fetchTraceText(trace).c_str());
+  return HTTPS_NO_ERR;
 }
+
+// ---- what the ladder asks for ---------------------------------------------
+
+HttpRetryRequest::Result HttpRetryRequest::attempt(FetchAttempt &failure) {
+  _error = attemptOnce();
+  if (_error == HTTPS_NO_ERR) return Result::Ok;
+
+  failure.step = _failedStep;
+  failure.code = _httpCode;
+  Log_error_serial("Connection attempt failed at %s: %s", fetchStepName(_failedStep), _errorDetail.c_str());
+  // Deterministic failure (e.g. 404): another identical request will not help.
+  return shouldFastRetry(_httpCode, _error) ? Result::Retry : Result::GiveUp;
+}
+
+bool HttpRetryRequest::canRejoin() { return !useModem(); }
+
+bool HttpRetryRequest::rejoinWifi(uint32_t limit_ms) { return ::rejoinWifi(limit_ms); }
+
+void HttpRetryRequest::readLink(FetchLink &link) {
+  if (WiFi.status() != WL_CONNECTED) return;
+  snprintf(link.ap, sizeof(link.ap), "%s", WiFi.BSSIDstr().c_str());
+  link.channel = (uint8_t)WiFi.channel();
+  link.rssi = (int8_t)WiFi.RSSI();
+  link.gateway_answers = gatewayAnswers();
+  link.known = true;
+}
+
+void HttpRetryRequest::wait(uint32_t ms) { delay(ms); }
+
+uint64_t HttpRetryRequest::nowMs() { return (uint64_t)millis(); }
 
 uint8_t *HttpRetryRequest::body() const {
   if (_bodyBuffer) return _bodyBuffer;
@@ -146,13 +188,6 @@ bool HttpRetryRequest::useModem() const {
 #endif
 }
 
-int32_t HttpRetryRequest::signalRssi() const {
-#ifdef BOARD_TRMNL_X
-  if (useModem()) return g_modem->getSignalRssi();
-#endif
-  return WiFi.RSSI();
-}
-
 void HttpRetryRequest::resetAttemptState() {
   releaseBody();
   _payload = String();
@@ -160,6 +195,7 @@ void HttpRetryRequest::resetAttemptState() {
   _httpCode = 0;
   _contentType = "";
   _errorDetail = "";
+  _failedStep = FetchStep::None;
 }
 
 void HttpRetryRequest::releaseBody() {
@@ -181,8 +217,17 @@ https_request_err_e HttpRetryRequest::attemptOnce() {
   {
     err = attemptWiFi();
   }
-  if (err != HTTPS_NO_ERR) return err;
-  return finishBody();
+  if (err == HTTPS_NO_ERR) err = finishBody();
+  if (err != HTTPS_NO_ERR && _failedStep == FetchStep::None) _failedStep = failedStep();
+  return err;
+}
+
+// Where a failed attempt got to, from its status code.
+FetchStep HttpRetryRequest::failedStep() const {
+  if (_httpCode == HTTP_CODE_OK) return FetchStep::Body;
+  if (_httpCode > 0) return FetchStep::Http;
+  if (_httpCode < 0 && _httpCode != HTTPC_ERROR_CONNECTION_REFUSED) return FetchStep::Response;
+  return useModem() ? FetchStep::Connect : lastConnectStep();
 }
 
 https_request_err_e HttpRetryRequest::finishBody() {
@@ -226,9 +271,11 @@ https_request_err_e HttpRetryRequest::attemptWiFi() {
   // is allowed once per wake: the ladder (last network, scan, up to 5 saved
   // networks at 3 x 15 s) can take minutes, and re-entering it before every
   // attempt is what could hold the device awake for most of its window.
+  setLastConnectStep(FetchStep::Connect);
   if (WiFi.status() != WL_CONNECTED) {
     if (!netBudgetTakeReconnect()) {
       _errorDetail = "Wi-Fi disconnected and the wake's single reconnect is already spent";
+      _failedStep = FetchStep::Wifi;
       Log_error_serial("%s", _errorDetail.c_str());
       return HTTPS_UNABLE_TO_CONNECT;
     }
@@ -276,7 +323,7 @@ https_request_err_e HttpRetryRequest::attemptWiFi() {
       _contentType = https->header("Content-Type");
       return readWiFiBody(*https, https->getSize());
     },
-    /*resumable=*/true);
+    /*resumable=*/true, netBudgetClampTimeoutMs(NET_HANDSHAKE_TIMEOUT_MS));
 }
 
 https_request_err_e HttpRetryRequest::readWiFiBody(HTTPClient &https, int contentLength) {

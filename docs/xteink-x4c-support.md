@@ -195,6 +195,51 @@ above 0 means it does. The tap trace below keeps the same evidence for later: ev
 in which GPIO3 read low leaves a `power` line. A wake that ends in a restart leaves no
 `cycle` line, but the boot after it records the hold.
 
+## Deep sleep and the RTC clock lock
+
+Enter deep sleep only through `startDeepSleep()` (`sleep_session.cpp`). ESP-IDF 5.5.2 stalls the other
+core and then takes the lock behind `esp_rtc_get_time_us()`. If the key watcher was stalled while
+holding it, the chip hangs and the interrupt watchdog restarts it (`Restarted unasked, reset reason 5`,
+about 0.9 s after the `sleep` time in the tap trace). `startDeepSleep()` stops the key watcher first. A
+new task that reads that clock must be stopped there too.
+
+## Loading screen (the spinner)
+
+Only a wake that is neither a timer wake nor a manual refresh draws it. It must never be what a wake
+leaves behind (TRMN-84):
+
+- A wake that fails to fetch or draw redraws the last cached image before sleeping, or shows an
+  error screen when there is none (`replace_loading_screen()`).
+- A restart nobody asked for (crash, watchdog, brownout, USB host reset) does not draw it. It sends
+  `Restarted unasked, reset reason N` to the server's `/api/log` instead (N is `esp_reset_reason_t`).
+- One TLS handshake may take 15 s (`NET_HANDSHAKE_TIMEOUT_MS`), then the fetch is retried in the
+  same wake. The Arduino core's default is 120 s, longer than the 90 s network budget.
+
+## Failed fetches
+
+A wake has 90 s for all its network work (`net_budget.h`). Inside it (`fetch_ladder.h`):
+
+- After two failed connections in a row, or one that took about 28 s, the device switches the radio
+  off and joins Wi-Fi afresh with a new DHCP lease, once per wake. It is skipped with less than 20 s left.
+- When the wake still fails, the next scheduled slot tries again. From the third failed wake in a row
+  the wait is 5 minutes, so an outage doesn't drain the battery (`MAX_NEXT_SLOT_RETRIES`).
+- Every GET that didn't work first time is logged and sent to `/api/log` after the next fetch that
+  works; nothing is uploaded while the connection is down. Example:
+
+  `HTTP GET recovered after 2 failed attempts: tcp(-1) 15.0s, tcp(-1) 15.0s [ap .. ch 1 -33 dBm, router silent]; Wi-Fi reconnect ok 3.2s; then ok [ap .. ch 1 -31 dBm, router answers]`
+
+Each attempt shows the step it failed at: `wifi`, `dns`, `tcp`, `tls`, `response` (connected, no
+answer), `http` (error status) or `body`. Reading it:
+
+| Log | Points to |
+|---|---|
+| `router silent`, and the reconnect cures it | this wake's Wi-Fi connection |
+| `router answers`, but `dns`, `tcp` or `tls` fails before and after the reconnect | the network beyond the router, or the server |
+| `http(5xx)` | the server |
+
+"Router answers" means any reply to a TCP connect on port 53. A router that drops it unanswered always
+looks silent, so compare with the lines from working reconnects.
+
 ## Refresh-key tap trace (diagnostics)
 
 Taps are invisible over USB while they happen: opening the console resets the

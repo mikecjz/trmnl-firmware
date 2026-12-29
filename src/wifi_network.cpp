@@ -22,6 +22,7 @@
 
 namespace {
   constexpr unsigned long WIFI_RECONNECT_TIMEOUT_MS = 10000;
+  constexpr uint32_t WIFI_REJOIN_SETTLE_MS = 100; // lets the disconnect event arrive before the join listens
 }
 
 #ifdef BOARD_XTEINK_X4_CLASSIC
@@ -244,4 +245,35 @@ bool ensureWifiConnected(void) {
   }
 
   return connectWithSavedCredentials();
+}
+
+bool rejoinWifi(uint32_t limit_ms) {
+  if (!WifiCaptivePortal.isSaved()) return false;
+  const WifiCredentials creds = WifiCaptivePortal.getLastCredentials();
+  const uint32_t started = millis();
+
+  Log_info("WiFi: dropping the connection and joining afresh");
+  WiFi.disconnect(true);
+#ifdef BOARD_XTEINK_X4_CLASSIC
+  if (x4c_lease_in_use) {
+    WiFi.config((uint32_t)0, (uint32_t)0, (uint32_t)0); // back to DHCP
+    x4c_lease_in_use = false;
+  }
+  forgetLease();
+#endif
+
+  // A join that fails quickly gets another go while there is time for it to run its full timeout.
+  for (int attempt = 0; attempt < WIFI_CONNECTION_ATTEMPTS; attempt++) {
+    if (millis() - started + WIFI_REJOIN_SETTLE_MS + CONNECTION_TIMEOUT > limit_ms) break;
+    delay(WIFI_REJOIN_SETTLE_MS);
+    WiFi.setSleep(0);
+    WiFi.setMinSecurity(WIFI_AUTH_OPEN);
+    if (WifiCaptivePortal.connect(creds) == WL_CONNECTED) {
+#ifdef BOARD_XTEINK_X4_CLASSIC
+      rememberLastAp(creds);
+#endif
+      return true;
+    }
+  }
+  return false;
 }

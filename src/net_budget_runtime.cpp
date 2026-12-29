@@ -24,6 +24,11 @@ void netBudgetBegin(void) {
                 (unsigned)NET_BUDGET_LIMIT_MS, (unsigned long long)now);
 }
 
+NetBudget &netBudget(void) {
+  netBudgetBegin();
+  return budget;
+}
+
 uint32_t netBudgetRemainingMs(void) {
   netBudgetBegin();
   return netBudgetRemainingMs(budget, nowMs());

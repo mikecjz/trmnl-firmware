@@ -158,6 +158,13 @@ static void arm_x4c_wake_keys(uint64_t armed_sleep_us) {
 }
 #endif // BOARD_XTEINK_X4_CLASSIC
 
+static void startDeepSleep(void) {
+#ifdef BOARD_XTEINK_X4_CLASSIC
+  x4c_refresh_keys_watch_stop(); // it reads the RTC clock, which can hang the sleep entry
+#endif
+  esp_deep_sleep_start();
+}
+
 static void enterSleep(bool keep_timer, SleepKind kind = SleepKind::Backoff) {
   Log.info("%s [%d]: go to sleep\r\n", __FILE__, __LINE__);
   submitStoredLogs();
@@ -253,7 +260,7 @@ static void enterSleep(bool keep_timer, SleepKind kind = SleepKind::Backoff) {
   gpio_deep_sleep_hold_en(); // Needed to keep the battery power enabled during RTC sleep
 #endif // BOARD_ZECTRIX_NOTE4C
 
-  esp_deep_sleep_start();
+  startDeepSleep();
 }
 
 void goToSleep(void) { enterSleep(false); }
@@ -320,7 +327,7 @@ void goToSleepButtonOnly(void) {
   gpio_hold_en(GPIO_NUM_1);
   gpio_deep_sleep_hold_en();
 #endif
-  esp_deep_sleep_start();
+  startDeepSleep();
 }
 
 void config_gpio_for_lp() {

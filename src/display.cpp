@@ -26,10 +26,10 @@
 #endif
 #include <x4c_uc8279.h>
 
-#include "displayed_image.h"
 #endif
 
 #include "battery.h"
+#include "displayed_image.h"
 #include "config.h"
 #include "messages.h"
 #ifdef PARALLEL_EPD
@@ -659,7 +659,7 @@ static void refresh_fastepd(bool bSkipClear) {
  * @param image_buffer pointer to the uint8_t image buffer
  * @return none
  */
-void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool bSkipClear) {
+bool display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool bSkipClear) {
   int iRefreshMode;
   bool bAlloc;
 
@@ -674,20 +674,22 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
 #ifdef BOARD_XTEINK_X4_CLASSIC
     s_x4c_prev_png_size = 0;
 #endif
-    return;
+    return false;
   }
   Log_info("Display refresh start");
   save_temp_profile_from_api();
 #ifdef BB_EPAPER
   iRefreshMode = choose_refresh_mode(iRefreshMode, &bWait);
   if (!refresh_epaper(iRefreshMode, bWait, bAlloc)) {
-    return;
+    return false;
   }
 #else
   refresh_fastepd(bSkipClear);
 #endif
   iUpdateCount++;
+  DisplayedImage::clearLoading(); // showWakeLogo() sets it again after drawing the loading screen
   Log_info("display_show_image end");
+  return true;
 }
 /**
  * @brief Function to got the display to the sleep

@@ -1,4 +1,6 @@
 #include <Arduino.h>
+#include <cached_images.h>
+#include <esp_system.h>
 #include <ArduinoLog.h>
 #include <app_logger.h>
 #include <bl.h>
@@ -48,7 +50,28 @@ static void showScreen(bool should_show_error_now) {
   resetIfRequested(request_result);
   updateFirmwareIfDue();
   showRequestResult(request_result);
+  replace_loading_screen(); // e.g. the image was downloaded, but there was no memory to draw it
 }
+
+#ifdef BOARD_XTEINK_X4_CLASSIC
+// A restart nobody at the device asked for: a crash, watchdog, brownout, or the USB host's reset. The
+// loading screen must not replace the dashboard, which the panel still shows.
+static bool restartedUnasked(void) {
+  switch (esp_reset_reason()) {
+  case ESP_RST_PANIC:
+  case ESP_RST_INT_WDT:
+  case ESP_RST_TASK_WDT:
+  case ESP_RST_WDT:
+  case ESP_RST_BROWNOUT:
+  case ESP_RST_USB:
+  case ESP_RST_PWR_GLITCH:
+  case ESP_RST_CPU_LOCKUP:
+    return true;
+  default:
+    return false;
+  }
+}
+#endif
 
 /**
  * @brief Function to init business logic module
@@ -79,7 +102,12 @@ void bl_init(void) {
   // A manual refresh (the X4C refresh keys) goes straight to the fetch: the logo
   // is an intermediate screen the user does not want to see. Power wakes and cold
   // boots keep it, and the full-refresh force is untouched.
-  if (wake.reason != ESP_SLEEP_WAKEUP_TIMER && !force_full_refresh) showWakeLogo();
+  bool show_wake_logo = wake.reason != ESP_SLEEP_WAKEUP_TIMER && !force_full_refresh;
+#ifdef BOARD_XTEINK_X4_CLASSIC
+  const bool restarted_unasked = restartedUnasked();
+  if (restarted_unasked) show_wake_logo = false;
+#endif
+  if (show_wake_logo) showWakeLogo();
   logVersions();
 
   wifiSessionConnect(wake.showErrorsNow);
@@ -87,8 +115,13 @@ void bl_init(void) {
   x4c_tap_trace_wifi_up();
 #endif
   updateTimeSinceSleep();
+#ifdef BOARD_XTEINK_X4_CLASSIC
+  if (restarted_unasked) Log_error_submit("Restarted unasked, reset reason %d", (int)esp_reset_reason());
+#endif
   ensureDeviceSetUp(); // may sleep
-  submitStoredLogs();
+  // After a failed wake the fetch goes first: it reconnects when the connection is bad, an upload can't.
+  // showScreen() sends the logs once the fetch works.
+  if (preferences.getInt(PREFERENCES_CONNECT_API_RETRY_COUNT, 1) <= 1) submitStoredLogs();
   log_retry = true;
 
 #ifdef BOARD_XTEINK_X4_CLASSIC

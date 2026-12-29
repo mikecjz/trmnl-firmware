@@ -1,5 +1,6 @@
 #pragma once
 
+#include <net_budget.h>
 #include <stdint.h>
 
 /**
@@ -15,6 +16,9 @@
 /// cycle; every accessor below also calls it, so a missed begin cannot leave
 /// the budget unset.
 void netBudgetBegin(void);
+
+/// This wake's budget, anchored.
+NetBudget &netBudget(void);
 
 /// Milliseconds left in this wake's network allowance; 0 once it is spent.
 uint32_t netBudgetRemainingMs(void);
