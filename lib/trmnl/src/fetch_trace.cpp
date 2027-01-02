@@ -70,6 +70,44 @@ String linkText(const FetchLink &link) {
   return String(text);
 }
 
+// mbedtls_ssl_states up to the end of a TLS 1.2 handshake
+String tlsStateName(uint8_t state) {
+  static const char *const NAMES[] = {
+    "hello_request", "client_hello",  "server_hello", "server_cert",  "server_key", "cert_request", "server_done",
+    "client_cert",   "client_key",    "cert_verify",  "client_ccs",   "client_fin", "server_ccs",   "server_fin",
+  };
+  if (state < sizeof(NAMES) / sizeof(NAMES[0])) return NAMES[state];
+  char text[12];
+  snprintf(text, sizeof(text), "state %u", (unsigned)state);
+  return String(text);
+}
+
+String tlsText(const TlsProgress &tls) {
+  char text[64];
+  String line = ", " + tlsStateName(tls.state);
+  snprintf(text, sizeof(text), ", sent %u", (unsigned)tls.sent);
+  line += text;
+  if (tls.tcp_known) {
+    snprintf(text, sizeof(text), " unacked %u", (unsigned)tls.unacked);
+    line += text;
+    if (tls.retransmits > 0) {
+      snprintf(text, sizeof(text), " resent %u", (unsigned)tls.retransmits);
+      line += text;
+    }
+  } else {
+    line += " tcp gone";
+  }
+  snprintf(text, sizeof(text), ", got %u", (unsigned)tls.received);
+  line += text;
+  if (tls.received > 0) line += " by " + seconds(tls.last_read_ms);
+  if (tls.unread > 0) {
+    snprintf(text, sizeof(text), " unread %u", (unsigned)tls.unread);
+    line += text;
+  }
+  if (tls.gap) line += " gap";
+  return line;
+}
+
 } // namespace
 
 String fetchTraceText(const FetchTrace &trace) {
@@ -83,4 +121,19 @@ String fetchTraceText(const FetchTrace &trace) {
   if (trace.failure_count > before) text += "; then " + failuresText(trace, before, trace.failure_count);
   if (trace.succeeded) text += "; then ok";
   return text + linkText(trace.rejoin_link);
+}
+
+String fetchTraceDetail(const FetchTrace &trace) {
+  String text;
+  bool connection_failed = false;
+  for (uint8_t i = 0; i < trace.failure_count; i++) {
+    const FetchAttempt &failure = trace.failures[i];
+    connection_failed |= fetchStepIsConnection(failure.step);
+    char heap[48];
+    snprintf(heap, sizeof(heap), "%s%u: heap %u/%u", i > 0 ? "; " : "", (unsigned)(i + 1), (unsigned)failure.free_heap,
+             (unsigned)failure.largest_block);
+    text += heap;
+    if (failure.step == FetchStep::Tls && failure.tls.known) text += tlsText(failure.tls);
+  }
+  return connection_failed ? text : String("");
 }

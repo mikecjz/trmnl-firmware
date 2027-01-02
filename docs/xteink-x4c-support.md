@@ -240,6 +240,34 @@ answer), `http` (error status) or `body`. Reading it:
 "Router answers" means any reply to a TCP connect on port 53. A router that drops it unanswered always
 looks silent, so compare with the lines from working reconnects.
 
+A second line, `Failed attempts: ...`, has each attempt's free memory and largest free block in bytes,
+and for `tls` how far the handshake got before its socket was closed. Example:
+
+  `Failed attempts: 1: heap 204000/131060, server_hello, sent 289 unacked 0, got 0; 2: heap ..`
+
+The name is the handshake step it was at (`mbedtls_ssl_states`). `unacked` is the part of `sent` the
+server never acknowledged, `resent` how often the oldest of it was repeated, `got` what the handshake
+read and when it last did, `unread` what arrived but wasn't read, and `gap` means later data arrived
+without the data before it. Reading it:
+
+| Log | Points to |
+|---|---|
+| `unacked` equals `sent`, `got 0` | the device's data, or its acknowledgement, is lost on the way |
+| `unacked 0`, `got 0` | the server got the first message and didn't answer, or its answer is lost |
+| `gap`, or `got` stops part way | part of the server's answer is lost |
+| `unread` above 0, or all of the answer read | the device |
+| a much smaller heap or block than in other lines | memory on the device |
+
+## Failed Wi-Fi joins
+
+`WL Status: 6` follows every kind of failed join, so the line also has the driver's reason, time and
+memory of each attempt, and what the scan after them found:
+
+  `Connection failed! WL Status: 6; NO_AP_FOUND(201) 2.4s heap 210000/163840, ..; scan: 12 networks, not ours`
+
+`timeout(0)` means 15 s without a refusal or an address. Joins that fail before one works are logged as
+`Wi-Fi joined after N failed joins: ...`. All of it is stored, and sent after the next fetch that works.
+
 ## Refresh-key tap trace (diagnostics)
 
 Taps are invisible over USB while they happen: opening the console resets the

@@ -10,6 +10,7 @@
 #include <status_screens.h>
 #include <trmnl_log.h>
 #include <wifi-helpers.h>
+#include <wifi_join_trace.h>
 #include <wifi_network.h>
 #include <wifi_session.h>
 #include <x4c_power_key.h>
@@ -124,7 +125,8 @@ void wifiSessionConnect(bool should_show_error_now) {
         showMessageWithLogo(WIFI_FAILED);
       }
 
-      Log_fatal_submit("Connection failed! WL Status: %d", WiFi.status());
+      // Stored: there is no connection to send it over
+      Log_fatal("Connection failed! WL Status: %d; %s", WiFi.status(), wifiJoinTraceText(wifiJoinTrace()).c_str());
 
       wifiErrorDeepSleep();
     }

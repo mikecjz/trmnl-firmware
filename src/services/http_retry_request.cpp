@@ -88,6 +88,11 @@ namespace {
     return answers;
   }
 
+  void logFailureDetail(const FetchTrace &trace) {
+    const String detail = fetchTraceDetail(trace);
+    if (detail.length() > 0) Log_error("Failed attempts: %s", detail.c_str());
+  }
+
 } // namespace
 
 HttpRetryRequest::HttpRetryRequest(const HttpRetryRequestConfig &config) : _config(config) {
@@ -123,11 +128,14 @@ https_request_err_e HttpRetryRequest::execute() {
     // Stored, and sent after the next fetch that works
     Log_error("HTTP GET failed after %u attempts: %s - %s; %s", (unsigned)trace.failure_count,
               https_request_err_str(_error), _errorDetail.c_str(), fetchTraceText(trace).c_str());
+    logFailureDetail(trace);
     return _error;
   }
-  if (trace.failure_count > 0)
+  if (trace.failure_count > 0) {
     Log_error("HTTP GET recovered after %u failed attempts: %s", (unsigned)trace.failure_count,
               fetchTraceText(trace).c_str());
+    logFailureDetail(trace);
+  }
   return HTTPS_NO_ERR;
 }
 
@@ -139,6 +147,9 @@ HttpRetryRequest::Result HttpRetryRequest::attempt(FetchAttempt &failure) {
 
   failure.step = _failedStep;
   failure.code = _httpCode;
+  failure.free_heap = ESP.getFreeHeap();
+  failure.largest_block = ESP.getMaxAllocHeap();
+  if (_failedStep == FetchStep::Tls) readTlsFailure(failure);
   Log_error_serial("Connection attempt failed at %s: %s", fetchStepName(_failedStep), _errorDetail.c_str());
   // Deterministic failure (e.g. 404): another identical request will not help.
   return shouldFastRetry(_httpCode, _error) ? Result::Retry : Result::GiveUp;

@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <trmnl_log.h>
 #include <wifi_auth.h>
+#include <wifi_join_trace.h>
 #define _NO_DEV_CONFIG_
 #define UWORD uint16_t
 
@@ -432,8 +433,16 @@ wl_status_t WifiCaptive::connect(const WifiCredentials credentials) {
   if (credentials.ssid != "") {
     WiFi.enableSTA(true);
 
+    const uint32_t started = millis();
     auto result = initiateConnectionAndWaitForOutcome(credentials);
     connRes = result.status;
+    if (connRes != WL_CONNECTED) {
+      const bool refused = result.eventData.disconnected;
+      const wifi_err_reason_t reason = result.eventData.disconnectReason;
+      wifiJoinTraceAddFailure(wifiJoinTrace(), {refused ? WiFi.disconnectReasonName(reason) : "timeout",
+                                                (uint8_t)(refused ? reason : 0), (uint32_t)(millis() - started),
+                                                ESP.getFreeHeap(), ESP.getMaxAllocHeap()});
+    }
   }
 
   return connRes;
@@ -833,6 +842,26 @@ std::vector<WifiNetwork> WifiCaptive::combineNetworks(std::vector<WifiNetwork> &
   return combinedWifiNetworks;
 }
 
+// Keeps what the last scan says about the saved networks. Reads the driver's results, which stay until the
+// next scan.
+static void recordJoinScan(const WifiCredentials saved[]) {
+  WifiJoinTrace &trace = wifiJoinTrace();
+  trace.scanned = true;
+  trace.networks = WiFi.scanComplete();
+  for (int i = 0; i < trace.networks; i++) {
+    const String ssid = WiFi.SSID(i);
+    if (ssid == "" || (trace.seen && WiFi.RSSI(i) <= trace.rssi)) continue;
+    for (int j = 0; j < WIFI_MAX_SAVED_CREDS; j++) {
+      if (ssid != saved[j].ssid) continue;
+      trace.seen = true;
+      snprintf(trace.ap, sizeof(trace.ap), "%s", WiFi.BSSIDstr(i).c_str());
+      trace.channel = (uint8_t)WiFi.channel(i);
+      trace.rssi = (int8_t)WiFi.RSSI(i);
+      break;
+    }
+  }
+}
+
 bool WifiCaptive::autoConnect() {
   Log_info("Trying to autoconnect to wifi...");
   readWifiCredentials();
@@ -852,6 +881,7 @@ bool WifiCaptive::autoConnect() {
 
   Log_info("Last used network unavailable, scanning for known networks...");
   std::vector<WifiNetwork> scanResults = getScannedUniqueNetworks(true);
+  recordJoinScan(_savedWifis);
   std::vector<WifiCredentials> sortedNetworks = matchNetworks(scanResults, _savedWifis);
   if (sortedNetworks.size() == 0) {
     Log_info("No matched networks found in scan, trying all saved networks...");

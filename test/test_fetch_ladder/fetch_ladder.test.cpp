@@ -196,6 +196,76 @@ void test_the_longest_trace_fits_a_log_message(void) {
   TEST_ASSERT_LESS_THAN(350, fetchTraceText(trace).length());
 }
 
+static FetchAttempt stalledHandshake(void) {
+  FetchAttempt failure = {};
+  failure.step = FetchStep::Tls;
+  failure.code = -1;
+  failure.ms = 15000;
+  failure.free_heap = 204000;
+  failure.largest_block = 131060;
+  failure.tls.known = true;
+  failure.tls.state = 2;
+  failure.tls.sent = 289;
+  failure.tls.tcp_known = true;
+  return failure;
+}
+
+void test_the_detail_tells_where_a_handshake_stalled(void) {
+  FetchTrace trace = {};
+  FetchAttempt failure = stalledHandshake();
+  fetchTraceAddFailure(trace, failure); // acknowledged, but no answer
+
+  failure.tls.unacked = 289; // never arrived
+  failure.tls.retransmits = 6;
+  fetchTraceAddFailure(trace, failure);
+
+  failure = stalledHandshake(); // part of the answer is missing
+  failure.tls.state = 3;
+  failure.tls.received = 1440;
+  failure.tls.last_read_ms = 120;
+  failure.tls.unread = 20;
+  failure.tls.gap = true;
+  fetchTraceAddFailure(trace, failure);
+
+  failure = stalledHandshake();
+  failure.tls.tcp_known = false;
+  failure.tls.state = 27;
+  fetchTraceAddFailure(trace, failure);
+
+  TEST_ASSERT_EQUAL_STRING("1: heap 204000/131060, server_hello, sent 289 unacked 0, got 0; "
+                           "2: heap 204000/131060, server_hello, sent 289 unacked 289 resent 6, got 0; "
+                           "3: heap 204000/131060, server_cert, sent 289 unacked 0, got 1440 by 0.1s unread 20 gap; "
+                           "4: heap 204000/131060, state 27, sent 289 tcp gone, got 0",
+                           fetchTraceDetail(trace).c_str());
+}
+
+void test_the_detail_shows_memory_for_other_connection_failures_only(void) {
+  FetchTrace trace = {};
+  FetchAttempt failure = {};
+  failure.step = FetchStep::Http;
+  failure.free_heap = 1000;
+  failure.largest_block = 500;
+  fetchTraceAddFailure(trace, failure);
+  TEST_ASSERT_EQUAL_STRING("", fetchTraceDetail(trace).c_str());
+  failure.step = FetchStep::Tcp;
+  fetchTraceAddFailure(trace, failure);
+  TEST_ASSERT_EQUAL_STRING("1: heap 1000/500; 2: heap 1000/500", fetchTraceDetail(trace).c_str());
+}
+
+void test_the_longest_detail_fits_a_log_message(void) {
+  FetchTrace trace = {};
+  FetchAttempt failure = stalledHandshake();
+  failure.tls.state = 1;
+  failure.tls.unacked = 289;
+  failure.tls.retransmits = 12;
+  failure.tls.received = 3600;
+  failure.tls.last_read_ms = 14900;
+  failure.tls.gap = true;
+  for (int i = 0; i < FETCH_TRACE_MAX_ATTEMPTS; i++)
+    fetchTraceAddFailure(trace, failure);
+  TEST_ASSERT_LESS_THAN(490, fetchTraceDetail(trace).length());
+}
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -216,5 +286,8 @@ int main(int argc, char **argv) {
   RUN_TEST(test_a_hopeless_failure_is_not_retried);
   RUN_TEST(test_the_image_download_shares_the_one_reconnect);
   RUN_TEST(test_the_longest_trace_fits_a_log_message);
+  RUN_TEST(test_the_detail_tells_where_a_handshake_stalled);
+  RUN_TEST(test_the_detail_shows_memory_for_other_connection_failures_only);
+  RUN_TEST(test_the_longest_detail_fits_a_log_message);
   return UNITY_END();
 }

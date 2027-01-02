@@ -6,6 +6,7 @@
 #include <net_budget.h>
 #include <net_budget_runtime.h>
 #include <trmnl_log.h>
+#include <wifi_join_trace.h>
 #include <wifi_network.h>
 
 #ifdef BOARD_TRMNL_X
@@ -111,6 +112,8 @@ namespace {
 
     Log_info("WiFi: remembered AP did not answer in %lu ms; falling back to a scan",
              (unsigned long)(millis() - started));
+    wifiJoinTraceAddFailure(wifiJoinTrace(), {"remembered AP timeout", 0, (uint32_t)(millis() - started),
+                                              ESP.getFreeHeap(), ESP.getMaxAllocHeap()});
     if (lease) {
       // Back to DHCP for the scan-and-join fallback (0.0.0.0 re-enables the
       // DHCP client), and do not trust this lease again.
@@ -166,7 +169,15 @@ static void startWifiMdns(void) {
   }
 }
 
+// Stored, and sent once a fetch works. A join that fails for good is logged by its caller.
+static void logFailedJoins(const char *outcome) {
+  const WifiJoinTrace &trace = wifiJoinTrace();
+  if (trace.failure_count > 0)
+    Log_error("%s after %u failed joins: %s", outcome, (unsigned)trace.failure_count, wifiJoinTraceText(trace).c_str());
+}
+
 bool connectWithSavedCredentials(void) {
+  wifiJoinTraceReset();
   if (!WifiCaptivePortal.isSaved()) return false;
 
 #ifdef BOARD_TRMNL_X
@@ -192,6 +203,7 @@ bool connectWithSavedCredentials(void) {
 #ifdef BOARD_XTEINK_X4_CLASSIC
     rememberLastAp(WifiCaptivePortal.getLastCredentials());
 #endif
+    logFailedJoins("Wi-Fi joined");
     startWifiMdns();
   }
   return connected;
@@ -244,13 +256,16 @@ bool ensureWifiConnected(void) {
     Log_info("%s [%d]: WiFi radio is off; joining directly\r\n", __FILE__, __LINE__);
   }
 
-  return connectWithSavedCredentials();
+  const bool joined = connectWithSavedCredentials();
+  if (!joined) logFailedJoins("Wi-Fi reconnect failed");
+  return joined;
 }
 
 bool rejoinWifi(uint32_t limit_ms) {
   if (!WifiCaptivePortal.isSaved()) return false;
   const WifiCredentials creds = WifiCaptivePortal.getLastCredentials();
   const uint32_t started = millis();
+  wifiJoinTraceReset();
 
   Log_info("WiFi: dropping the connection and joining afresh");
   WiFi.disconnect(true);
@@ -272,8 +287,10 @@ bool rejoinWifi(uint32_t limit_ms) {
 #ifdef BOARD_XTEINK_X4_CLASSIC
       rememberLastAp(creds);
 #endif
+      logFailedJoins("Wi-Fi rejoined");
       return true;
     }
   }
+  logFailedJoins("Wi-Fi rejoin failed");
   return false;
 }
